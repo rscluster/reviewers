@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest a new format, check or API improvement
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What document or workflow is not covered today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the expected validation rules, detection metadata or API behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples
+      description: Include a valid document and an invalid document with the errors you expect.
+      render: text
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Project constraints
+      options:
+        - label: The request can be implemented with pure std, no external dependencies, no IO and no unsafe code.
+          required: true

@@ -1,0 +1,136 @@
+# reviewers
+
+[![CI](https://github.com/rscluster/reviewers/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rscluster/reviewers/actions/workflows/ci.yml)
+[![Crates.io](https://img.shields.io/crates/v/reviewers.svg)](https://crates.io/crates/reviewers)
+[![docs.rs](https://docs.rs/reviewers/badge.svg)](https://docs.rs/reviewers)
+[![MSRV](https://img.shields.io/badge/MSRV-1.97.0-blue.svg)](https://www.rust-lang.org)
+[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
+
+Document health checks for common text, markup, configuration and schema
+formats.
+
+`reviewers` is a pure `std` Rust library with no external dependencies, no
+filesystem or network access and `#![forbid(unsafe_code)]`. Callers read the
+document text and pass it to `validate`; the crate returns human-readable
+errors.
+
+## Features
+
+- 38 built-in format validators, from JSON and YAML to Markdown, OpenAPI,
+  Dockerfiles, SQL, GraphQL and subtitles.
+- Path-based format detection with special handling for well-known filenames
+  such as `openapi.yaml`, `Dockerfile`, `Cargo.lock`, `.env`, `.editorconfig`
+  and `*.schema.json`.
+- Format name parsing with common aliases (`md`, `yml`, `dotenv`, `terraform`,
+  `protobuf`, ...).
+- Markdown helpers: `slugify` and `heading_slugs`.
+- In-memory, side-effect-free inspection of text.
+- Complete bilingual documentation in English and Spanish.
+
+## Installation
+
+```bash
+cargo add reviewers
+```
+
+Or add it to `Cargo.toml` manually:
+
+```toml
+[dependencies]
+reviewers = "0.1.0"
+```
+
+## Quick start
+
+```rust
+use reviewers::{DocFormat, parse_format, validate};
+
+let format = parse_format("md").unwrap();
+assert_eq!(format, DocFormat::Markdown);
+
+let errors = validate(format, "# Title\n\nSome **bold** text.\n");
+assert!(errors.is_empty());
+```
+
+Detect the format from a file path and validate its contents:
+
+```rust
+use std::fs;
+use std::path::Path;
+
+use reviewers::{detect_format, validate};
+
+fn main() -> Result<(), std::io::Error> {
+    let path = Path::new("config.toml");
+    if let Some(format) = detect_format(path) {
+        let text = fs::read_to_string(path)?;
+        for error in validate(format, &text) {
+            eprintln!("{}: {error}", path.display());
+        }
+    }
+    Ok(())
+}
+```
+
+Markdown helpers are available under `reviewers::formats::md`:
+
+```rust
+use reviewers::formats::md::{heading_slugs, slugify};
+
+assert_eq!(slugify("Hello, World!"), "hello-world");
+assert!(heading_slugs("# Hello\n## Details\n").contains("details"));
+```
+
+## Supported formats
+
+| Group | Formats |
+| --- | --- |
+| API and schema contracts | `openapi`, `asyncapi`, `jsonschema` |
+| JSON family | `json`, `jsonc`, `json5`, `jsonl` |
+| Config and data | `toml`, `yaml`, `ini`, `properties`, `env`, `csv`, `tsv`, `hcl`, `kdl`, `ron` |
+| Markup and web | `xml`, `svg`, `html`, `css` |
+| Documents | `md`, `rst`, `adoc`, `org`, `tex`, `typ`, `text` |
+| Build, media and localization | `po`, `bib`, `dockerfile`, `diff`, `srt`, `vtt`, `ics` |
+| Query and schema languages | `graphql`, `sql`, `proto` |
+
+Each format has its own page with detection rules, checks and limitations in the
+[format reference](https://github.com/rscluster/reviewers/blob/main/docs/en/05-formats.md).
+
+## Documentation
+
+- [Documentation index](https://github.com/rscluster/reviewers/blob/main/docs/README.md)
+- English:
+  [overview](https://github.com/rscluster/reviewers/blob/main/docs/en/01-overview.md),
+  [installation](https://github.com/rscluster/reviewers/blob/main/docs/en/02-installation.md),
+  [usage](https://github.com/rscluster/reviewers/blob/main/docs/en/03-usage.md),
+  [API reference](https://github.com/rscluster/reviewers/blob/main/docs/en/04-api.md),
+  [format reference](https://github.com/rscluster/reviewers/blob/main/docs/en/05-formats.md),
+  [development](https://github.com/rscluster/reviewers/blob/main/docs/en/06-development.md)
+- Español:
+  [visión general](https://github.com/rscluster/reviewers/blob/main/docs/es/01-vision-general.md),
+  [instalación](https://github.com/rscluster/reviewers/blob/main/docs/es/02-instalacion.md),
+  [uso](https://github.com/rscluster/reviewers/blob/main/docs/es/03-uso.md),
+  [referencia de la API](https://github.com/rscluster/reviewers/blob/main/docs/es/04-api.md),
+  [referencia de formatos](https://github.com/rscluster/reviewers/blob/main/docs/es/05-formatos.md),
+  [desarrollo](https://github.com/rscluster/reviewers/blob/main/docs/es/06-desarrollo.md)
+
+API documentation is published on [docs.rs](https://docs.rs/reviewers).
+
+## Minimum supported Rust version
+
+Rust 1.97.0 (edition 2024).
+
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/rscluster/reviewers/blob/main/CONTRIBUTING.md)
+and [CODE_OF_CONDUCT.md](https://github.com/rscluster/reviewers/blob/main/CODE_OF_CONDUCT.md).
+For security issues, follow [SECURITY.md](https://github.com/rscluster/reviewers/blob/main/SECURITY.md).
+
+## Changelog
+
+See [CHANGELOG.md](https://github.com/rscluster/reviewers/blob/main/CHANGELOG.md).
+
+## License
+
+GPL-3.0-only. Copyright (C) 2026 xscriptor <x@xscriptor.com>. See
+[LICENSE](https://github.com/rscluster/reviewers/blob/main/LICENSE).
