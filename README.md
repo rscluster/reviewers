@@ -1,7 +1,7 @@
 # reviewers
 
-[![CI](https://github.com/rscluster/reviewers/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rscluster/reviewers/actions/workflows/ci.yml)
-[![Security](https://github.com/rscluster/reviewers/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/rscluster/reviewers/actions/workflows/security.yml)
+[![CI](https://github.com/rscluster/reviewers/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/rscluster/reviewers/actions/workflows/ci.yml)
+[![Security](https://github.com/rscluster/reviewers/actions/workflows/security.yml/badge.svg?branch=dev)](https://github.com/rscluster/reviewers/actions/workflows/security.yml)
 [![Crates.io](https://img.shields.io/crates/v/reviewers.svg)](https://crates.io/crates/reviewers)
 [![docs.rs](https://docs.rs/reviewers/badge.svg)](https://docs.rs/reviewers)
 [![MSRV](https://img.shields.io/badge/MSRV-1.97.0-blue.svg)](https://www.rust-lang.org)
