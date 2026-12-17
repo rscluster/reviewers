@@ -20,6 +20,11 @@ pub use formats::{DocFormat, detect_format, parse_format, validate};
 | `parse_format` | `fn(&str) -> Option<DocFormat>` | Name and alias parsing |
 | `detect_format` | `fn(&Path) -> Option<DocFormat>` | Path-based detection |
 | `validate` | `fn(DocFormat, &str) -> Vec<String>` | Validates document text |
+| `formats::links::Link` | struct | Extracted link with `line` and `target` |
+| `formats::links::extract` | `fn(DocFormat, &str) -> Vec<Link>` | Extracts links from supported formats |
+| `formats::links::anchors` | `fn(DocFormat, &str) -> HashSet<String>` | Collects same-file anchors |
+| `formats::links::is_external` | `fn(&str) -> bool` | Detects external URL schemes |
+| `formats::links::split_anchor` | `fn(&str) -> (String, Option<String>)` | Splits path and anchor |
 | `formats::md::validate` | `fn(&str) -> Vec<String>` | Markdown validation |
 | `formats::md::slugify` | `fn(&str) -> String` | Heading slug builder |
 | `formats::md::heading_slugs` | `fn(&str) -> HashSet<String>` | Unique heading anchors |
@@ -219,6 +224,61 @@ performs no IO and never mutates external state.
 The exact messages are human-readable English text. Error ordering is usually
 source order, but checks that iterate hash maps (for example unused Markdown
 definitions or some parameter maps) may emit errors in an arbitrary order.
+
+## formats::links
+
+The links module is public and exposes pure extraction and classification:
+
+```rust
+pub mod links {
+    pub struct Link {
+        pub line: usize,
+        pub target: String,
+    }
+
+    pub fn extract(format: DocFormat, text: &str) -> Vec<Link>;
+    pub fn anchors(format: DocFormat, text: &str) -> std::collections::HashSet<String>;
+    pub fn is_external(target: &str) -> bool;
+    pub fn split_anchor(target: &str) -> (String, Option<String>);
+}
+```
+
+`Link` derives `Debug`, `Clone`, `PartialEq` and `Eq`.
+
+### extract
+
+`extract(format, text)` strips a leading BOM and returns links in source order:
+
+- Markdown: inline links (`[label](target)`, including `<...>` targets and
+  optional titles) and reference definitions (`[label]: target`). Front matter,
+  fenced code blocks and inline code spans are ignored.
+- HTML: `href` and `src` attributes, skipping comments, declarations and raw
+  `script`/`style` contents.
+- CSS: `url(...)` and `@import` (quoted or unquoted), skipping comments,
+  string contents and fragment-only `url(#...)` references.
+- SVG and XML: `href`, `src` and any namespaced `*:href` attribute.
+- Other formats return an empty vector.
+
+No IO or network access is performed; callers decide how to resolve paths.
+
+### anchors
+
+`anchors(format, text)` returns same-file anchors:
+
+- Markdown: heading slugs from `heading_slugs`.
+- HTML: `id` attributes and `name` attributes on `<a>`.
+- SVG and XML: `id` attributes.
+- Other formats return an empty set.
+
+### is_external and split_anchor
+
+`is_external(target)` compares ASCII case-insensitively against `http://`,
+`https://`, `mailto:`, `tel:`, `ftp:`, `//`, `data:`, `javascript:` and
+`blob:`.
+
+`split_anchor(target)` splits at the first `#` and removes any `?query` from
+the resulting path and anchor, returning `(path, Option<anchor>)`. A target
+with no `#` returns `(path_without_query, None)`.
 
 ## formats::md
 

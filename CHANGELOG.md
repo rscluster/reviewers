@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Pure link extraction helpers under `formats::links`: `Link`, `extract`,
+  `anchors`, `is_external` and `split_anchor` for Markdown, HTML, CSS, SVG and
+  XML. No filesystem or network access is performed.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

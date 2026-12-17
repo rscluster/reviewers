@@ -23,7 +23,9 @@ errors.
   and `*.schema.json`.
 - Format name parsing with common aliases (`md`, `yml`, `dotenv`, `terraform`,
   `protobuf`, ...).
-- Markdown helpers: `slugify` and `heading_slugs`.
+- Link extraction and classification helpers for Markdown, HTML, CSS, SVG and XML
+  under `reviewers::formats::links`, plus Markdown slug helpers (`slugify`,
+  `heading_slugs`).
 - In-memory, side-effect-free inspection of text.
 - Complete bilingual documentation in English and Spanish.
 
@@ -79,6 +81,21 @@ use reviewers::formats::md::{heading_slugs, slugify};
 
 assert_eq!(slugify("Hello, World!"), "hello-world");
 assert!(heading_slugs("# Hello\n## Details\n").contains("details"));
+```
+
+Link extraction helpers are pure functions under `reviewers::formats::links`:
+
+```rust
+use reviewers::DocFormat;
+use reviewers::formats::links::{Link, anchors, extract, is_external, split_anchor};
+
+assert!(is_external("https://example.com"));
+assert_eq!(split_anchor("guide.md#intro").0, "guide.md");
+assert!(anchors(DocFormat::Html, "<div id=\"main\">").contains("main"));
+assert_eq!(
+    extract(DocFormat::Markdown, "[guide](guide.md)"),
+    vec![Link { line: 1, target: "guide.md".to_string() }]
+);
 ```
 
 ## Supported formats

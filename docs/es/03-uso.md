@@ -218,6 +218,51 @@ Las referencias externas (las que no empiezan con `#`) se ignoran. Las
 referencias internas se comprueban para ver si existen, pero el esquema
 referenciado no se resuelve ni se sustituye durante la validación.
 
+## Helpers de extracción de enlaces
+
+Los helpers puros de enlaces se exportan desde `reviewers::formats::links`:
+
+```rust
+use reviewers::DocFormat;
+use reviewers::formats::links::{Link, anchors, extract, is_external, split_anchor};
+
+fn main() {
+    let markdown = "[guía](docs/guia.md#intro) y [web](https://example.com)";
+    let links = extract(DocFormat::Markdown, markdown);
+    assert_eq!(links.len(), 2);
+    assert_eq!(
+        Link { line: 1, target: "docs/guia.md#intro".to_string() },
+        links[0]
+    );
+    assert!(is_external(&links[1].target));
+    assert_eq!(
+        split_anchor(&links[0].target),
+        ("docs/guia.md".to_string(), Some("intro".to_string()))
+    );
+
+    let html = "<a id=\"main\" href=\"#main\">main</a>";
+    assert!(anchors(DocFormat::Html, html).contains("main"));
+}
+```
+
+`extract(format, text)` devuelve `Vec<Link>` en orden de aparición; cada `Link`
+tiene `line` (base 1) y `target`. Los formatos soportados son Markdown (enlaces
+inline y definiciones de referencia; se ignoran front matter, fences y código
+inline), HTML (`href`/`src`, omitiendo comentarios, declaraciones y contenido
+raw de `script`/`style`), CSS (`url(...)` y `@import`, omitiendo comentarios,
+cadenas y `url(#...)` de solo fragmento) y SVG/XML (`href`, `xlink:href`,
+cualquier `*:href` con namespace y `src`). Los demás formatos devuelven un
+vector vacío.
+
+`anchors(format, text)` devuelve un `HashSet<String>` de anclas del mismo
+archivo: slugs de encabezados Markdown, `id` y `<a name>` de HTML, e `id` de
+SVG/XML; CSS y los demás formatos devuelven un conjunto vacío.
+
+`is_external(target)` reconoce `http://`, `https://`, `mailto:`, `tel:`,
+`ftp:`, `//`, `data:`, `javascript:` y `blob:` sin distinguir mayúsculas.
+`split_anchor(target)` devuelve `(path, Option<anchor>)`, quitando las cadenas
+de consulta de ambas partes.
+
 ## Helpers de Markdown
 
 Se exportan dos helpers desde `reviewers::formats::md`:

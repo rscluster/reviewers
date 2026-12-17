@@ -72,6 +72,10 @@ hunks, invalid subtitle timings and similar document-level defects.
 | `parse_format` | Maps a format name or alias to a `DocFormat` |
 | `detect_format` | Infers a format from a file path |
 | `validate` | Validates document text for a chosen format |
+| `formats::links::extract` | Extracts links from Markdown, HTML, CSS, SVG and XML |
+| `formats::links::anchors` | Collects same-file anchors for a format |
+| `formats::links::is_external` | Classifies external URL schemes |
+| `formats::links::split_anchor` | Splits a target into path and optional anchor |
 | `formats::md::slugify` | Builds a URL-friendly slug from a heading title |
 | `formats::md::heading_slugs` | Collects unique heading anchors from Markdown |
 
@@ -106,6 +110,7 @@ reviewers/
 │   ├── lib.rs
 │   └── formats/
 │       ├── mod.rs
+│       ├── links.rs
 │       ├── util.rs
 │       ├── md/
 │       │   ├── mod.rs
@@ -119,8 +124,8 @@ reviewers/
 
 `src/formats/mod.rs` owns `DocFormat`, path matching, `parse_format`,
 `detect_format` and the `validate` dispatch. Each format lives in its own
-module under `src/formats/`. The `md` module is public so callers can use the
-Markdown helpers directly.
+module under `src/formats/`. The `links` and `md` modules are public so callers
+can use link extraction and Markdown helpers directly.
 
 ## Documentation map
 

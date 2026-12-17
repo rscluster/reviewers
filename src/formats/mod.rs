@@ -20,6 +20,7 @@ mod jsonc;
 mod jsonl;
 mod jsonschema;
 mod kdl;
+pub mod links;
 pub mod md;
 mod openapi;
 mod org;

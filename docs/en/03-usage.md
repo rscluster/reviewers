@@ -215,6 +215,50 @@ External references (those not starting with `#`) are ignored. Internal
 references are checked for existence, but the referenced schema is not
 resolved or substituted during validation.
 
+## Link extraction helpers
+
+Pure link helpers are exported from `reviewers::formats::links`:
+
+```rust
+use reviewers::DocFormat;
+use reviewers::formats::links::{Link, anchors, extract, is_external, split_anchor};
+
+fn main() {
+    let markdown = "[guide](docs/guide.md#intro) and [web](https://example.com)";
+    let links = extract(DocFormat::Markdown, markdown);
+    assert_eq!(links.len(), 2);
+    assert_eq!(
+        Link { line: 1, target: "docs/guide.md#intro".to_string() },
+        links[0]
+    );
+    assert!(is_external(&links[1].target));
+    assert_eq!(
+        split_anchor(&links[0].target),
+        ("docs/guide.md".to_string(), Some("intro".to_string()))
+    );
+
+    let html = "<a id=\"main\" href=\"#main\">main</a>";
+    assert!(anchors(DocFormat::Html, html).contains("main"));
+}
+```
+
+`extract(format, text)` returns `Vec<Link>` in source order, where each `Link`
+has a 1-based `line` and a `target`. Supported formats are Markdown (inline
+links and reference definitions; front matter, fences and inline code are
+ignored), HTML (`href`/`src`, skipping comments, declarations and raw
+`script`/`style` contents), CSS (`url(...)` and `@import`, skipping comments,
+strings and fragment-only `url(#...)`), and SVG/XML (`href`, `xlink:href`, any
+namespaced `*:href`, and `src`). Other formats return an empty vector.
+
+`anchors(format, text)` returns a `HashSet<String>` of same-file anchors:
+Markdown heading slugs, HTML `id` and `<a name>`, and SVG/XML `id`; CSS and
+other formats return an empty set.
+
+`is_external(target)` recognizes `http://`, `https://`, `mailto:`, `tel:`,
+`ftp:`, `//`, `data:`, `javascript:` and `blob:` case-insensitively.
+`split_anchor(target)` returns `(path, Option<anchor>)`, dropping query
+strings from both parts.
+
 ## Markdown helpers
 
 Two helpers are exported from `reviewers::formats::md`:

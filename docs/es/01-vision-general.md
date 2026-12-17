@@ -74,6 +74,10 @@ de gramáticas.
 | `parse_format` | Convierte un nombre o alias de formato en `DocFormat` |
 | `detect_format` | Infiere un formato a partir de una ruta de archivo |
 | `validate` | Valida el texto de un documento para un formato elegido |
+| `formats::links::extract` | Extrae enlaces de Markdown, HTML, CSS, SVG y XML |
+| `formats::links::anchors` | Recolecta anclas del mismo archivo para un formato |
+| `formats::links::is_external` | Clasifica esquemas de URL externos |
+| `formats::links::split_anchor` | Separa un destino en ruta y ancla opcional |
 | `formats::md::slugify` | Genera un slug amigable para URL a partir de un título |
 | `formats::md::heading_slugs` | Recolecta anclas únicas de encabezados Markdown |
 
@@ -111,6 +115,7 @@ reviewers/
 │   ├── lib.rs
 │   └── formats/
 │       ├── mod.rs
+│       ├── links.rs
 │       ├── util.rs
 │       ├── md/
 │       │   ├── mod.rs
@@ -124,8 +129,8 @@ reviewers/
 
 `src/formats/mod.rs` contiene `DocFormat`, la coincidencia por ruta,
 `parse_format`, `detect_format` y el despacho de `validate`. Cada formato vive
-en su propio módulo bajo `src/formats/`. El módulo `md` es público para que se
-puedan usar directamente los helpers de Markdown.
+en su propio módulo bajo `src/formats/`. Los módulos `links` y `md` son
+públicos para que se puedan usar directamente sus helpers.
 
 ## Mapa de documentación
 
