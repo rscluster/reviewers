@@ -93,8 +93,8 @@ cargo doc --no-deps --open
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs only for pull requests targeting `dev` or
-`main`:
+`.github/workflows/ci.yml` runs for pull requests targeting `dev` or `main`
+and for pushes to `main`:
 
 - `fmt`, `clippy`, `test` and `package` with the pinned MSRV toolchain on
   Ubuntu.
@@ -102,10 +102,11 @@ cargo doc --no-deps --open
   (including the deterministic robustness test).
 - `test --locked` on stable Rust on Linux.
 
-`.github/workflows/security.yml` also runs only for pull requests targeting
-`dev` or `main` and verifies that the crate remains dependency-free and runs
-`cargo audit` against the RustSec advisory database. The publish workflow stays
-manual (`workflow_dispatch`).
+`.github/workflows/security.yml` runs for pull requests targeting `dev` or
+`main` and for pushes to `main`; it verifies that the crate remains
+dependency-free and runs `cargo audit` against the RustSec advisory database.
+Both badges in the README track `main`. The publish workflow stays manual
+(`workflow_dispatch`).
 
 Dependabot is configured for Cargo and GitHub Actions updates.
 

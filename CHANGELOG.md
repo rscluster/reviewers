@@ -29,8 +29,8 @@ All notable changes to this project are documented in this file.
   to assert that they never panic.
 - Security workflow (`security.yml`) that verifies the crate remains
   dependency-free and runs `cargo audit` against the RustSec advisory database;
-  both CI and Security workflows run only for pull requests targeting `dev` or
-  `main`, and the README shows a Security badge.
+  both CI and Security workflows run for pull requests targeting `dev` or
+  `main` and for pushes to `main`, and the README shows a Security badge.
 - `scripts/ci.sh` local validation runner (format, Clippy, tests, package
   verification, zero-dependency check and RustSec audit when installed).
 

@@ -97,8 +97,8 @@ cargo doc --no-deps --open
 
 ## Integración continua
 
-`.github/workflows/ci.yml` solo se ejecuta para pull requests dirigidos a `dev`
-o `main`:
+`.github/workflows/ci.yml` se ejecuta para pull requests dirigidos a `dev` o
+`main` y para pushes a `main`:
 
 - `fmt`, `clippy`, `test` y `package` con la cadena de herramientas fijada del
   MSRV en Ubuntu.
@@ -106,10 +106,11 @@ o `main`:
   MSRV (incluida la prueba determinista de robustez).
 - `test --locked` con Rust estable en Linux.
 
-`.github/workflows/security.yml` también se ejecuta solo para pull requests
-dirigidos a `dev` o `main`, y verifica que el crate siga sin dependencias
-externas y ejecuta `cargo audit` contra la base de avisos de RustSec. El flujo
-de publicación sigue siendo manual (`workflow_dispatch`).
+`.github/workflows/security.yml` se ejecuta para pull requests dirigidos a
+`dev` o `main` y para pushes a `main`; verifica que el crate siga sin
+dependencias externas y ejecuta `cargo audit` contra la base de avisos de
+RustSec. Ambos badges del README apuntan a `main`. El flujo de publicación
+sigue siendo manual (`workflow_dispatch`).
 
 Dependabot está configurado para actualizaciones de Cargo y GitHub Actions.
 
