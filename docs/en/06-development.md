@@ -32,6 +32,10 @@ reviewers/
 ├── examples/
 │   ├── markdown_slugs.rs
 │   └── validate_file.rs
+├── scripts/
+│   └── ci.sh
+├── tests/
+│   └── robustness.rs
 └── src/
     ├── lib.rs
     └── formats/
@@ -43,14 +47,35 @@ reviewers/
 
 ## Local checks
 
-Run these before opening a pull request or tagging a release:
+Run the local validation script before opening a pull request or tagging a
+release:
+
+```bash
+bash scripts/ci.sh
+```
+
+It runs format, Clippy, tests, package verification, the dependency-free check
+and the RustSec audit when `cargo-audit` is installed. The individual commands
+are:
 
 ```bash
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-cargo package --locked
+cargo package --locked --allow-dirty
 ```
+
+For the security gate used in CI, install and run the RustSec audit tool:
+
+```bash
+cargo install --locked cargo-audit
+cargo audit
+```
+
+`cargo test --locked` includes `tests/robustness.rs`, a deterministic
+robustness/security regression test that runs every validator and pure helper
+over adversarial strings and pseudo-random UTF-8 input and asserts that none
+panic.
 
 While working tree changes are not committed, `cargo package --allow-dirty`
 performs the packaging and verification build without requiring a clean git
@@ -68,12 +93,19 @@ cargo doc --no-deps --open
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs:
+`.github/workflows/ci.yml` runs only for pull requests targeting `dev` or
+`main`:
 
 - `fmt`, `clippy`, `test` and `package` with the pinned MSRV toolchain on
   Ubuntu.
-- `test --locked` on Ubuntu, macOS and Windows with the MSRV toolchain.
+- `test --locked` on Ubuntu, macOS and Windows with the MSRV toolchain
+  (including the deterministic robustness test).
 - `test --locked` on stable Rust on Linux.
+
+`.github/workflows/security.yml` also runs only for pull requests targeting
+`dev` or `main` and verifies that the crate remains dependency-free and runs
+`cargo audit` against the RustSec advisory database. The publish workflow stays
+manual (`workflow_dispatch`).
 
 Dependabot is configured for Cargo and GitHub Actions updates.
 

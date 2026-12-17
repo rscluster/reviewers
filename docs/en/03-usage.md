@@ -179,9 +179,23 @@ prefixed with the format name, such as `JSON: line 2: ...`, `TOML: line 1:
 number, such as Markdown, HTML, Dockerfile or iCalendar.
 
 Do not parse message text as a stable machine format unless you control the
-matching logic; messages may improve between patch releases. If you need
-structured diagnostics, map the format-specific prefixes or line patterns you
-care about in your own wrapper.
+matching logic; messages may improve between patch releases. For line-aware
+processing use `validate_diagnostics`, which returns `Diagnostic` values with
+the original `message` and an optional 1-based `line` parsed by the library:
+
+```rust
+use reviewers::{DocFormat, validate_diagnostics};
+
+fn main() {
+    let diagnostics = validate_diagnostics(DocFormat::Markdown, "# Title\n\n```\n");
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0].line, Some(3));
+    assert!(diagnostics[0].message.contains("unclosed fenced code block"));
+}
+```
+
+`validate` keeps returning `Vec<String>` for compatibility; both functions are
+pure and perform no IO.
 
 ## Structured specifications
 
@@ -215,13 +229,43 @@ External references (those not starting with `#`) are ignored. Internal
 references are checked for existence, but the referenced schema is not
 resolved or substituted during validation.
 
+## JSON Schema instance validation
+
+`validate_instance(schema, instance)` validates a strict JSON document against
+a JSON Schema subset. The schema text may be JSON or YAML (through the shared
+structured loader); the instance text must be strict JSON. It returns
+`Result<Vec<String>, InstanceError>` so callers can distinguish parse failures
+(`InstanceError::Schema` or `InstanceError::Instance`) from validation errors.
+
+```rust
+use reviewers::validate_instance;
+
+fn main() {
+    let schema = r#"{
+        "type": "object",
+        "required": ["name"],
+        "properties": { "name": { "type": "string" } }
+    }"#;
+    let errors = validate_instance(schema, r#"{"name": 1}"#).expect("parse");
+    assert!(errors.iter().any(|error| error.contains("expected type string")));
+}
+```
+
+Supported keywords are `type`, `required`, `properties`,
+`additionalProperties: false`, `items`, `enum`, `const`, `minLength`,
+`maxLength`, `minimum` and `maximum`, plus boolean schemas (`true` accepts any
+value, `false` rejects every value). Errors use `$`, `$.key` and `$[index]`
+paths. References (`$ref`) and `pattern`/`format` are not evaluated.
+
 ## Link extraction helpers
 
 Pure link helpers are exported from `reviewers::formats::links`:
 
 ```rust
 use reviewers::DocFormat;
-use reviewers::formats::links::{Link, anchors, extract, is_external, split_anchor};
+use reviewers::formats::links::{
+    Link, anchors, extract, is_external, split_anchor, supports_anchors,
+};
 
 fn main() {
     let markdown = "[guide](docs/guide.md#intro) and [web](https://example.com)";
@@ -239,6 +283,7 @@ fn main() {
 
     let html = "<a id=\"main\" href=\"#main\">main</a>";
     assert!(anchors(DocFormat::Html, html).contains("main"));
+    assert!(supports_anchors(DocFormat::Markdown));
 }
 ```
 
@@ -273,7 +318,9 @@ Other formats return an empty vector.
 Markdown heading slugs, HTML `id` and `<a name>`, SVG/XML `id`, RST explicit
 labels and heading slugs, AsciiDoc explicit anchors and heading IDs, Org
 names/custom IDs/IDs/radio targets/headings, TeX `\label`/`\hypertarget` and
-Typst `<label>`. Other formats return an empty set.
+Typst `<label>`. Other formats return an empty set. `supports_anchors(format)`
+reports whether the format belongs to that list, so callers that resolve links
+across files can distinguish unsupported formats from files with no anchors.
 
 `is_external(target)` recognizes `http://`, `https://`, `mailto:`, `tel:`,
 `ftp:`, `//`, `data:`, `javascript:` and `blob:` case-insensitively.
@@ -282,18 +329,28 @@ strings from both parts.
 
 ## Markdown helpers
 
-Two helpers are exported from `reviewers::formats::md`:
+Markdown outline helpers are exported from `reviewers::formats::md`:
 
 ```rust
-use reviewers::formats::md::{heading_slugs, slugify};
+use reviewers::formats::md::{Heading, heading_slugs, headings, slugify};
 
 fn main() {
     assert_eq!(slugify("Hello, World!"), "hello-world");
     assert_eq!(slugify("  Multiple   spaces  "), "multiple-spaces");
 
+    let outline = headings("# Overview\n## Usage\n## Usage\n");
+    assert_eq!(
+        outline[1],
+        Heading {
+            level: 2,
+            title: "Usage".to_string(),
+            slug: "usage".to_string(),
+        }
+    );
+    assert_eq!(outline[2].slug, "usage-1");
+
     let slugs = heading_slugs("# Overview\n## Usage\n## Usage\n");
     assert!(slugs.contains("overview"));
-    assert!(slugs.contains("usage"));
     assert!(slugs.contains("usage-1"));
 }
 ```
@@ -302,10 +359,53 @@ fn main() {
 hyphens and underscores into a single hyphen. Punctuation and non-ASCII
 characters are dropped.
 
-`heading_slugs` scans ATX headings (`#` through `######`), ignores lines inside
-triple-backtick fences, skips empty titles and appends `-1`, `-2` and so on to
-duplicate headings. It returns a `HashSet<String>`, so iteration order is not
-defined.
+`headings` scans ATX headings (`#` through `######`) and returns each heading's
+level, title and unique slug in source order. It skips YAML front matter,
+backtick and tilde fenced code blocks (including fences longer than three
+characters) and empty titles, and appends `-1`, `-2` and so on to duplicate
+headings. `heading_slugs` returns the same slugs as an unordered
+`HashSet<String>`.
+
+## Changelog validation
+
+`reviewers::changelog::validate(text)` checks the Keep a Changelog shape:
+
+```rust
+use reviewers::changelog::validate;
+
+fn main() {
+    let report = validate("# Changelog\n\n## [Unreleased]\n\n### Added\n\n- item\n");
+    assert!(report.is_valid());
+    assert_eq!(report.versions[0].version, "Unreleased");
+    assert_eq!(report.versions[0].date, None);
+}
+```
+
+It returns a `Report` with parsed `Version` entries (`version` and optional
+`date`) and human-readable errors (`missing '# Changelog' title`, missing or
+invalid dates, unknown change sections). Fenced code blocks are ignored and
+`## Unreleased` does not require a date.
+
+## EditorConfig validation
+
+`reviewers::editorconfig::validate(text)` checks the structure and common
+property values of an `.editorconfig` file:
+
+```rust
+use reviewers::editorconfig::validate;
+
+fn main() {
+    let report = validate("root = true\n\n[*]\nindent_style = space\nindent_size = 4\n");
+    assert!(report.is_valid());
+    assert_eq!(report.sections, 1);
+}
+```
+
+It returns a `Report` with `sections` and line-prefixed `errors` (and
+`Report::is_valid()`). The checker validates `root = true` before any section,
+`[name]` headers, `key = value` properties inside sections, and known values
+for `indent_style`, `end_of_line`, `charset`, `trim_trailing_whitespace`,
+`insert_final_newline`, `indent_size`, `max_line_length` and `tab_width`.
 
 ## Runnable examples
 

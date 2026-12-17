@@ -1,11 +1,16 @@
 # Referencia de la API
 
-La raíz del crate exporta el módulo `formats` y reexporta los elementos más
-usados:
+La raíz del crate exporta los módulos `changelog`, `editorconfig` y `formats`
+y reexporta los elementos más usados:
 
 ```rust
+pub mod changelog;
+pub mod editorconfig;
 pub mod formats;
-pub use formats::{DocFormat, detect_format, parse_format, validate};
+pub use formats::{
+    Diagnostic, DocFormat, InstanceError, detect_format, parse_format, validate,
+    validate_diagnostics, validate_instance,
+};
 ```
 
 ## Elementos públicos
@@ -20,14 +25,26 @@ pub use formats::{DocFormat, detect_format, parse_format, validate};
 | `parse_format` | `fn(&str) -> Option<DocFormat>` | Parseo de nombres y alias |
 | `detect_format` | `fn(&Path) -> Option<DocFormat>` | Detección por ruta de archivo |
 | `validate` | `fn(DocFormat, &str) -> Vec<String>` | Valida el texto de un documento |
+| `Diagnostic` | struct | `line: Option<usize>` y `message: String` |
+| `validate_diagnostics` | `fn(DocFormat, &str) -> Vec<Diagnostic>` | Valida con metadatos de línea parseados |
+| `validate_instance` | `fn(&str, &str) -> Result<Vec<String>, InstanceError>` | Valida una instancia JSON contra un JSON Schema |
+| `InstanceError` | enum | Fallo de parseo del esquema o de la instancia |
 | `formats::links::Link` | struct | Enlace extraído con `line` y `target` |
 | `formats::links::extract` | `fn(DocFormat, &str) -> Vec<Link>` | Extrae enlaces de formatos soportados |
 | `formats::links::anchors` | `fn(DocFormat, &str) -> HashSet<String>` | Recolecta anclas del mismo archivo |
+| `formats::links::supports_anchors` | `fn(DocFormat) -> bool` | Indica si un formato define anclas |
 | `formats::links::is_external` | `fn(&str) -> bool` | Detecta esquemas de URL externos |
 | `formats::links::split_anchor` | `fn(&str) -> (String, Option<String>)` | Separa ruta y ancla |
+| `formats::md::Heading` | struct | `level`, `title` y `slug` de un encabezado |
 | `formats::md::validate` | `fn(&str) -> Vec<String>` | Validación de Markdown |
 | `formats::md::slugify` | `fn(&str) -> String` | Construye un slug de encabezado |
+| `formats::md::headings` | `fn(&str) -> Vec<Heading>` | Índice ordenado de encabezados Markdown |
 | `formats::md::heading_slugs` | `fn(&str) -> HashSet<String>` | Anclas únicas de encabezados |
+| `changelog::validate` | `fn(&str) -> Report` | Validación de Keep a Changelog |
+| `changelog::Version` | struct | `version` parseada y `date` opcional |
+| `changelog::Report` | struct | `versions` y `errors` |
+| `editorconfig::validate` | `fn(&str) -> Report` | Validación de EditorConfig |
+| `editorconfig::Report` | struct | `sections` y `errors` |
 
 ## DocFormat
 
@@ -230,6 +247,25 @@ suele seguir el orden del código fuente, pero las comprobaciones que iteran
 mapas hash (por ejemplo definiciones Markdown sin usar o algunos mapas de
 parámetros) pueden emitir errores en orden arbitrario.
 
+## Diagnósticos
+
+```rust
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    pub line: Option<usize>,
+    pub message: String,
+}
+
+pub fn validate_diagnostics(format: DocFormat, text: &str) -> Vec<Diagnostic>;
+```
+
+`validate_diagnostics` ejecuta la misma validación que `validate` y devuelve un
+`Diagnostic` por mensaje. `message` es el texto de error original; `line` es el
+primer número de línea positivo (base 1) encontrado en el mensaje (patrones
+`line N:`, incluidos parsers con prefijo como `JSON: line N: ...`), o `None`
+cuando el mensaje no tiene información de línea. `validate` sigue sin cambios y
+devuelve `Vec<String>`. La función es pura y no realiza IO.
+
 ## formats::links
 
 El módulo de enlaces es público y expone extracción y clasificación puras:
@@ -243,6 +279,7 @@ pub mod links {
 
     pub fn extract(format: DocFormat, text: &str) -> Vec<Link>;
     pub fn anchors(format: DocFormat, text: &str) -> std::collections::HashSet<String>;
+    pub fn supports_anchors(format: DocFormat) -> bool;
     pub fn is_external(target: &str) -> bool;
     pub fn split_anchor(target: &str) -> (String, Option<String>);
 }
@@ -301,6 +338,14 @@ No realiza IO ni acceso a red; quien llama decide cómo resolver las rutas.
 - Typst: definiciones `<label>`.
 - Los demás formatos devuelven un conjunto vacío.
 
+### supports_anchors
+
+`supports_anchors(format)` devuelve `true` para Markdown, HTML, SVG, XML,
+reStructuredText, AsciiDoc, Org, TeX y Typst, y `false` para formatos cuyo
+resultado de `anchors` siempre es vacío. Quien valida anclas entre archivos la
+usa para distinguir un formato sin soporte de un documento destino que
+simplemente no tiene anclas.
+
 ### is_external y split_anchor
 
 `is_external(target)` compara sin distinguir mayúsculas ASCII contra `http://`,
@@ -316,12 +361,20 @@ El módulo Markdown es público:
 
 ```rust
 pub mod md {
+    pub struct Heading {
+        pub level: usize,
+        pub title: String,
+        pub slug: String,
+    }
+
     pub fn validate(text: &str) -> Vec<String>;
     pub fn slugify(title: &str) -> String;
+    pub fn headings(text: &str) -> Vec<Heading>;
     pub fn heading_slugs(text: &str) -> std::collections::HashSet<String>;
 }
 ```
 
+`Heading` deriva `Debug`, `Clone`, `PartialEq` y `Eq`.
 `formats::md::validate` es la misma función que llama
 `validate(DocFormat::Markdown, text)`.
 
@@ -339,21 +392,122 @@ pub mod md {
 Ejemplos: `Hello, World!` queda como `hello-world`; `snake_case` queda como
 `snake-case`; un título formado solo por puntuación queda como cadena vacía.
 
-### heading_slugs
+### headings
 
-`heading_slugs(text)` recorre líneas para recolectar anclas únicas de
-encabezados Markdown:
+`headings(text)` recorre líneas y devuelve un `Vec<Heading>` ordenado:
 
-- Se omiten las líneas dentro de bloques cercados por tres comillas invertidas.
-  Este helper solo reconoce comillas invertidas; no rastrea cercas con tilde.
+- Se omiten las líneas dentro de bloques cercados con comillas invertidas o
+  tildes (tres o más caracteres de cerca) y el front matter YAML delimitado por
+  `---` o `...`.
 - Solo se reconocen encabezados ATX con entre uno y seis `#`; los encabezados
   indentados se aceptan porque se recorta el espacio inicial.
 - Los títulos vacíos se omiten.
-- El ancla base sale de `slugify(title)`. Las anclas repetidas reciben los
-  sufijos `-1`, `-2`, etcétera en orden de aparición.
-- Devuelve un `HashSet<String>` sin orden. A diferencia del validador, los
-  encabezados duplicados no se reportan como errores; se desambiguan con
-  sufijos.
+- Cada encabezado trae su `level`, `title` recortado y `slug` único. El ancla
+  base sale de `slugify(title)`. Las anclas repetidas reciben los sufijos `-1`,
+  `-2`, etcétera en orden de aparición.
+- A diferencia del validador, los encabezados duplicados no se reportan como
+  errores; se desambiguan con sufijos.
+
+### heading_slugs
+
+`heading_slugs(text)` devuelve los slugs producidos por `headings(text)` como
+un `HashSet<String>` sin orden, por lo que el orden de iteración no está
+definido.
+
+## Validación de instancias JSON Schema
+
+```rust
+pub fn validate_instance(schema: &str, instance: &str) -> Result<Vec<String>, InstanceError>;
+```
+
+`schema` puede ser JSON o YAML (se parsea con el cargador estructurado
+compartido); `instance` debe ser JSON estricto. A ambas entradas se les quita un
+BOM inicial. La función devuelve `Ok(errors)` con un vector vacío cuando la
+instancia coincide, o `Err(InstanceError::Schema(message))` /
+`Err(InstanceError::Instance(message))` cuando alguno de los textos falla al
+parsearse. `InstanceError` implementa `Display` y `std::error::Error`.
+
+Palabras clave validadas:
+
+- `type` (un nombre o un arreglo; `object`, `array`, `string`, `number`,
+  `integer`, `boolean`, `null`; los nombres desconocidos coinciden con
+  cualquier valor);
+- `required`, `properties` y `additionalProperties: false` para objetos;
+- `items` (un único esquema) para arreglos;
+- `enum` y `const` para cualquier valor;
+- `minLength` y `maxLength` medidos en caracteres para cadenas;
+- `minimum` y `maximum` para números;
+- esquemas booleanos: `true` acepta cualquier valor y `false` rechaza todos.
+
+Los errores usan rutas `$`, `$.key` y `$[index]`. Esta función no evalúa
+destinos `$ref`, `pattern`/`format`, palabras de composición ni la selección de
+dialecto de JSON Schema.
+
+## changelog
+
+```rust
+pub mod changelog {
+    pub struct Version {
+        pub version: String,
+        pub date: Option<String>,
+    }
+
+    pub struct Report {
+        pub versions: Vec<Version>,
+        pub errors: Vec<String>,
+    }
+
+    pub fn validate(text: &str) -> Report;
+}
+```
+
+`Version` y `Report` derivan `Debug`, `Clone`, `PartialEq` y `Eq`.
+`Report::is_valid()` devuelve `true` cuando `errors` está vacío.
+
+`changelog::validate(text)` valida un documento Keep a Changelog sin realizar
+IO:
+
+- Exige un título de nivel 1 `# `;
+- Parsea los encabezados `## ` de versión como `[version]` o el primer token;
+  una versión entre corchetes puede llevar una fecha entre paréntesis;
+- `Unreleased` (sin distinguir mayúsculas) no necesita fecha; las demás
+  versiones necesitan una fecha `YYYY-MM-DD` con mes 1–12, día 1–31 y año >=
+  1970;
+- Acepta las secciones `### ` `Added`, `Changed`, `Deprecated`, `Removed`,
+  `Fixed` y `Security` (sin distinguir mayúsculas, con texto opcional tras
+  ` - `);
+- Ignora bloques de código con fence.
+
+## editorconfig
+
+```rust
+pub mod editorconfig {
+    pub struct Report {
+        pub sections: usize,
+        pub errors: Vec<String>,
+    }
+
+    pub fn validate(text: &str) -> Report;
+}
+```
+
+`Report` deriva `Debug`, `Clone`, `PartialEq` y `Eq`.
+`Report::is_valid()` devuelve `true` cuando `errors` está vacío.
+
+`editorconfig::validate(text)` quita un BOM inicial y valida un documento
+`.editorconfig` sin IO:
+
+- exige `root = true` antes de la primera sección; rechaza otras claves de
+  nivel superior;
+- las cabeceras de sección son `[nombre]` con nombre no vacío;
+- las propiedades deben usar `clave = valor` dentro de una sección;
+- comprueba valores conocidos de `indent_style`, `end_of_line`, `charset`,
+  `trim_trailing_whitespace`, `insert_final_newline`, `indent_size`,
+  `max_line_length` y `tab_width`.
+
+Los comentarios empiezan con `#` o `;`. Los errores llevan prefijo `line N:`
+cuando corresponde. La función devuelve la cantidad de secciones y la lista de
+errores en un `Report`.
 
 ## Alcance y garantías de validación
 
@@ -367,3 +521,6 @@ encabezados Markdown:
   completa del lenguaje. Consultá la
   [referencia de formatos](05-formatos.md) para ver la cobertura y los límites
   de cada validador.
+- `validate_instance`, `validate_diagnostics`, `changelog::validate` y
+  `editorconfig::validate` siguen las mismas convenciones puras y sin pánicos,
+  y no realizan IO.

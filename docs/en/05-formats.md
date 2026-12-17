@@ -178,6 +178,13 @@ as `#/properties/id/type`.
 - Does not check that `required` properties exist in `properties`.
 - Does not validate array-valued `dependencies` or resolve referenced schemas.
 
+**Instance validation:** `validate_instance(schema, instance)` validates a
+strict JSON document against a JSON or YAML schema subset (`type`, `required`,
+`properties`, `additionalProperties: false`, `items`, `enum`, `const`,
+`minLength`, `maxLength`, `minimum`, `maximum` and boolean schemas). It reports
+errors with `$` paths and does not evaluate `$ref`, `pattern`, `format`,
+composition keywords or dialect selection.
+
 ## JSON family
 
 ### JSON
@@ -332,7 +339,8 @@ unclosed block comment or `JSONC: ...` from the strict JSON parser.
 
 **Limits:**
 
-- Does not validate `.gitconfig` or `.editorconfig` semantics.
+- Does not validate `.gitconfig` semantics; `.editorconfig` semantics are
+  available through `editorconfig::validate`.
 - Keys and sections are case-sensitive.
 - Does not strip inline comments.
 - Continuation lines are ignored rather than appended.
@@ -608,8 +616,8 @@ structural SVG checks return multiple `line N: ...` errors.
   stored in a hash map.
 - Front matter requires a closing marker; an unclosed opening `---` is treated
   as a thematic break without a dedicated error.
-- `heading_slugs` uses a slightly different fence scan (backticks only) and
-  does not report errors.
+- `headings` and `heading_slugs` share the backtick/tilde fence and front
+  matter rules and do not report errors.
 
 ### reStructuredText
 

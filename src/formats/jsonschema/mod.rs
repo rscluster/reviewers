@@ -1,12 +1,16 @@
 // Copyright (C) 2026 x@xscriptor.com
 // SPDX-License-Identifier: GPL-3.0-only
 
+mod instance;
+
 use std::collections::HashSet;
 
 use super::json::Value;
 use super::util;
 
 use super::links::Link;
+
+pub use instance::{InstanceError, validate_instance};
 
 pub(super) fn links(text: &str) -> Vec<Link> {
     super::util::ref_links(text)

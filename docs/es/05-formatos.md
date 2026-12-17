@@ -183,6 +183,13 @@ donde `path` es lógico, por ejemplo `#/properties/id/type`.
 - No valida `dependencies` con valor de arreglo ni resuelve esquemas
   referenciados.
 
+**Validación de instancias:** `validate_instance(schema, instance)` valida un
+documento JSON estricto contra un subconjunto de JSON Schema en JSON o YAML
+(`type`, `required`, `properties`, `additionalProperties: false`, `items`,
+`enum`, `const`, `minLength`, `maxLength`, `minimum`, `maximum` y esquemas
+booleanos). Reporta errores con rutas `$` y no evalúa `$ref`, `pattern`,
+`format`, palabras de composición ni selección de dialecto.
+
 ## Familia JSON
 
 ### JSON
@@ -347,7 +354,8 @@ parser JSON estricto.
 
 **Límites:**
 
-- No valida la semántica de `.gitconfig` ni `.editorconfig`.
+- No valida la semántica de `.gitconfig`; la semántica de `.editorconfig`
+  está disponible mediante `editorconfig::validate`.
 - Las claves y secciones distinguen mayúsculas.
 - No elimina comentarios en línea.
 - Las líneas de continuación se ignoran en lugar de concatenarse.
@@ -640,8 +648,8 @@ errores `line N: ...`.
   definiciones se guardan en un mapa hash.
 - El front matter exige marcador de cierre; un `---` de apertura sin cierre se
   trata como separador temático sin error dedicado.
-- `heading_slugs` usa un escaneo de cercas ligeramente distinto (solo comillas
-  invertidas) y no reporta errores.
+- `headings` y `heading_slugs` comparten las reglas de cercas con comillas
+  invertidas o tildes y de front matter, y no reportan errores.
 
 ### reStructuredText
 

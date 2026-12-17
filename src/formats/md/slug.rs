@@ -3,27 +3,51 @@
 
 use std::collections::{HashMap, HashSet};
 
-pub fn heading_slugs(text: &str) -> HashSet<String> {
-    let mut slugs = HashSet::new();
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heading {
+    pub level: usize,
+    pub title: String,
+    pub slug: String,
+}
+
+pub fn headings(text: &str) -> Vec<Heading> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let lines: Vec<&str> = text.lines().collect();
+    let front_matter = super::front_matter_range(&lines);
+    let mut headings = Vec::new();
     let mut seen: HashMap<String, usize> = HashMap::new();
-    let mut in_fence = false;
-    for line in text.lines() {
-        if line.trim_start().starts_with("```") {
-            in_fence = !in_fence;
-            continue;
-        }
-        if in_fence {
+    let mut fence: Option<(char, usize)> = None;
+    for (index, line) in lines.iter().enumerate() {
+        if let Some((start, end)) = front_matter
+            && index >= start
+            && index <= end
+        {
             continue;
         }
         let trimmed = line.trim_start();
+        if let Some((character, count)) = super::fence_marker(trimmed) {
+            match fence {
+                None => fence = Some((character, count)),
+                Some((open_character, open_count))
+                    if character == open_character && count >= open_count =>
+                {
+                    fence = None;
+                }
+                Some(_) => {}
+            }
+            continue;
+        }
+        if fence.is_some() {
+            continue;
+        }
         if !trimmed.starts_with('#') {
             continue;
         }
-        let hashes = trimmed.chars().take_while(|c| *c == '#').count();
-        if hashes == 0 || hashes > 6 {
+        let level = trimmed.chars().take_while(|c| *c == '#').count();
+        if level == 0 || level > 6 {
             continue;
         }
-        let title = trimmed[hashes..].trim();
+        let title = trimmed[level..].trim();
         if title.is_empty() {
             continue;
         }
@@ -35,9 +59,20 @@ pub fn heading_slugs(text: &str) -> HashSet<String> {
             format!("{base}-{count}")
         };
         *count += 1;
-        slugs.insert(slug);
+        headings.push(Heading {
+            level,
+            title: title.to_string(),
+            slug,
+        });
     }
-    slugs
+    headings
+}
+
+pub fn heading_slugs(text: &str) -> HashSet<String> {
+    headings(text)
+        .into_iter()
+        .map(|heading| heading.slug)
+        .collect()
 }
 
 pub fn slugify(title: &str) -> String {
@@ -75,5 +110,45 @@ mod tests {
         assert!(slugs.contains("two"));
         assert!(slugs.contains("two-1"));
         assert!(!slugs.contains("not"));
+    }
+
+    #[test]
+    fn builds_heading_outline_with_levels_and_unique_slugs() {
+        let outline = headings("# Title\n\n## One\n### Details\n## One\n");
+        let summary: Vec<(usize, &str, &str)> = outline
+            .iter()
+            .map(|heading| (heading.level, heading.title.as_str(), heading.slug.as_str()))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (1, "Title", "title"),
+                (2, "One", "one"),
+                (3, "Details", "details"),
+                (2, "One", "one-1"),
+            ]
+        );
+    }
+
+    #[test]
+    fn ignores_fences_and_front_matter_in_outline() {
+        let outline = headings(
+            "---\ntitle: doc\n# Not a heading\n---\n\n# Real\n\n~~~\n# Also not\n~~~\n\n## End\n",
+        );
+        let titles: Vec<&str> = outline
+            .iter()
+            .map(|heading| heading.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Real", "End"]);
+    }
+
+    #[test]
+    fn handles_longer_fences_in_outline() {
+        let outline = headings("# One\n````\n```\n# Not\n````\n## Two\n");
+        let titles: Vec<&str> = outline
+            .iter()
+            .map(|heading| heading.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["One", "Two"]);
     }
 }

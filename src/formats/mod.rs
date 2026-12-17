@@ -20,6 +20,8 @@ mod jsonc;
 mod jsonl;
 mod jsonschema;
 mod kdl;
+
+pub use jsonschema::{InstanceError, validate_instance};
 pub mod links;
 pub mod md;
 mod openapi;
@@ -316,6 +318,37 @@ pub fn detect_format(path: &Path) -> Option<DocFormat> {
         .find(|format| format.matches_path(path))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    pub line: Option<usize>,
+    pub message: String,
+}
+
+pub fn validate_diagnostics(format: DocFormat, text: &str) -> Vec<Diagnostic> {
+    validate(format, text)
+        .into_iter()
+        .map(|message| {
+            let line = line_from_message(&message);
+            Diagnostic { line, message }
+        })
+        .collect()
+}
+
+fn line_from_message(message: &str) -> Option<usize> {
+    let mut search = message;
+    while let Some(index) = search.find("line ") {
+        let rest = &search[index + "line ".len()..];
+        let digits: String = rest.chars().take_while(|ch| ch.is_ascii_digit()).collect();
+        if let Ok(line) = digits.parse::<usize>()
+            && line > 0
+        {
+            return Some(line);
+        }
+        search = rest;
+    }
+    None
+}
+
 pub fn validate(format: DocFormat, text: &str) -> Vec<String> {
     let text = util::strip_bom(text);
     match format {
@@ -403,6 +436,38 @@ mod tests {
         assert_eq!(parse_format("dotenv"), Some(DocFormat::Env));
         assert_eq!(parse_format("typst"), Some(DocFormat::Typst));
         assert_eq!(parse_format("unknown"), None);
+    }
+
+    #[test]
+    fn wraps_validation_errors_with_parsed_line_numbers() {
+        let diagnostics = validate_diagnostics(DocFormat::Markdown, "# Title\n\n```\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].line, Some(3));
+        assert!(
+            diagnostics[0]
+                .message
+                .contains("unclosed fenced code block")
+        );
+
+        let diagnostics = validate_diagnostics(DocFormat::Markdown, "## Subtitle\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].line, None);
+        assert!(diagnostics[0].message.contains("level-1 heading"));
+    }
+
+    #[test]
+    fn extracts_first_positive_line_number() {
+        assert_eq!(line_from_message("line 7: broken"), Some(7));
+        assert_eq!(line_from_message("JSON: line 2: expected value"), Some(2));
+        assert_eq!(
+            line_from_message("line 5: duplicate heading anchor 'x' (first at line 3)"),
+            Some(5)
+        );
+        assert_eq!(line_from_message("line 0: ignored"), None);
+        assert_eq!(
+            line_from_message("missing level-1 heading (use '# Title')"),
+            None
+        );
     }
 
     #[test]

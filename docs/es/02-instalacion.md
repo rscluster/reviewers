@@ -23,7 +23,7 @@ O editando `Cargo.toml` directamente:
 
 ```toml
 [dependencies]
-reviewers = "0.1.0"
+reviewers = "0.1.1"
 ```
 
 El crate expone únicamente una librería; no tiene binario ni flags de features

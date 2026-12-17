@@ -8,7 +8,7 @@ use std::collections::hash_map::Entry;
 
 use super::links::Link;
 
-pub use slug::{heading_slugs, slugify};
+pub use slug::{Heading, heading_slugs, headings, slugify};
 
 pub fn validate(text: &str) -> Vec<String> {
     let mut errors = Vec::new();
@@ -410,7 +410,7 @@ fn front_matter_range(lines: &[&str]) -> Option<(usize, usize)> {
         .map(|(end, _)| (0, end))
 }
 
-fn fence_marker(trimmed: &str) -> Option<(char, usize)> {
+pub(crate) fn fence_marker(trimmed: &str) -> Option<(char, usize)> {
     let character = trimmed.chars().next()?;
     if character != '`' && character != '~' {
         return None;

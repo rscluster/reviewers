@@ -38,6 +38,21 @@ pub fn extract(format: DocFormat, text: &str) -> Vec<Link> {
     }
 }
 
+pub fn supports_anchors(format: DocFormat) -> bool {
+    matches!(
+        format,
+        DocFormat::Markdown
+            | DocFormat::Html
+            | DocFormat::Svg
+            | DocFormat::Xml
+            | DocFormat::Rst
+            | DocFormat::Asciidoc
+            | DocFormat::Org
+            | DocFormat::Tex
+            | DocFormat::Typst
+    )
+}
+
 pub fn anchors(format: DocFormat, text: &str) -> HashSet<String> {
     let text = super::util::strip_bom(text);
     match format {
@@ -174,5 +189,14 @@ mod tests {
         assert!(anchors(DocFormat::Org, ":CUSTOM_ID: intro").contains("intro"));
         assert!(anchors(DocFormat::Tex, "\\label{intro}").contains("intro"));
         assert!(anchors(DocFormat::Typst, "= Intro <intro>").contains("intro"));
+    }
+
+    #[test]
+    fn reports_anchor_support() {
+        assert!(supports_anchors(DocFormat::Markdown));
+        assert!(supports_anchors(DocFormat::Html));
+        assert!(supports_anchors(DocFormat::Typst));
+        assert!(!supports_anchors(DocFormat::Css));
+        assert!(!supports_anchors(DocFormat::Json));
     }
 }

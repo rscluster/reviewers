@@ -34,6 +34,10 @@ reviewers/
 ├── examples/
 │   ├── markdown_slugs.rs
 │   └── validate_file.rs
+├── scripts/
+│   └── ci.sh
+├── tests/
+│   └── robustness.rs
 └── src/
     ├── lib.rs
     └── formats/
@@ -45,14 +49,36 @@ reviewers/
 
 ## Comprobaciones locales
 
-Ejecutá estas órdenes antes de abrir un pull request o etiquetar una versión:
+Ejecutá el script de validación local antes de abrir un pull request o
+etiquetar una versión:
+
+```bash
+bash scripts/ci.sh
+```
+
+Ejecuta formato, Clippy, tests, verificación de empaquetado, el chequeo de cero
+dependencias y la auditoría de RustSec cuando `cargo-audit` está instalado. Las
+órdenes individuales son:
 
 ```bash
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-cargo package --locked
+cargo package --locked --allow-dirty
 ```
+
+Para la compuerta de seguridad usada en CI, instalá y ejecutá la auditoría de
+RustSec:
+
+```bash
+cargo install --locked cargo-audit
+cargo audit
+```
+
+`cargo test --locked` incluye `tests/robustness.rs`, una prueba determinista de
+robustez/seguridad que ejecuta todos los validadores y helpers puros sobre
+cadenas adversarias y entrada UTF-8 pseudoaleatoria y verifica que ninguno
+entre en pánico.
 
 Mientras haya cambios sin confirmar en el árbol de trabajo,
 `cargo package --allow-dirty` realiza el empaquetado y la compilación de
@@ -71,13 +97,19 @@ cargo doc --no-deps --open
 
 ## Integración continua
 
-`.github/workflows/ci.yml` ejecuta:
+`.github/workflows/ci.yml` solo se ejecuta para pull requests dirigidos a `dev`
+o `main`:
 
 - `fmt`, `clippy`, `test` y `package` con la cadena de herramientas fijada del
   MSRV en Ubuntu.
 - `test --locked` en Ubuntu, macOS y Windows con la cadena de herramientas del
-  MSRV.
+  MSRV (incluida la prueba determinista de robustez).
 - `test --locked` con Rust estable en Linux.
+
+`.github/workflows/security.yml` también se ejecuta solo para pull requests
+dirigidos a `dev` o `main`, y verifica que el crate siga sin dependencias
+externas y ejecuta `cargo audit` contra la base de avisos de RustSec. El flujo
+de publicación sigue siendo manual (`workflow_dispatch`).
 
 Dependabot está configurado para actualizaciones de Cargo y GitHub Actions.
 
