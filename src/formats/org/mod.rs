@@ -1,7 +1,9 @@
 // Copyright (C) 2026 x@xscriptor.com
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+use super::links::Link;
 
 pub(super) fn validate(text: &str) -> Vec<String> {
     let mut errors = Vec::new();
@@ -117,6 +119,123 @@ fn record_anchor(
     }
 }
 
+pub(super) fn links(text: &str) -> Vec<Link> {
+    let mut links = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line_number = index + 1;
+        let bytes = line.as_bytes();
+        let mut position = 0;
+        while position + 1 < bytes.len() {
+            let Some(relative) = bytes[position..]
+                .windows(2)
+                .position(|window| window == b"[[")
+            else {
+                break;
+            };
+            let start = position + relative + 2;
+            let Some(end) = line[start..].find("]]") else {
+                break;
+            };
+            let content = &line[start..start + end];
+            let target = content.split("][").next().unwrap_or("").trim();
+            if let Some(target) = org_link_target(target) {
+                links.push(Link {
+                    line: line_number,
+                    target,
+                });
+            }
+            position = start + end + 2;
+        }
+    }
+    links
+}
+
+pub(super) fn anchors(text: &str) -> HashSet<String> {
+    let mut anchors = HashSet::new();
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("#+name:") {
+            let name = trimmed[7..].trim();
+            if !name.is_empty() {
+                anchors.insert(name.to_string());
+            }
+        } else if lower.starts_with(":custom_id:") {
+            let id = trimmed[11..].trim();
+            if !id.is_empty() {
+                anchors.insert(id.to_string());
+            }
+        } else if lower.starts_with(":id:") {
+            let id = trimmed[4..].trim();
+            if !id.is_empty() {
+                anchors.insert(id.to_string());
+            }
+        } else if let Some(title) = heading_title(trimmed) {
+            anchors.insert(title.to_string());
+        }
+        let bytes = line.as_bytes();
+        let mut position = 0;
+        while position + 1 < bytes.len() {
+            let Some(relative) = bytes[position..]
+                .windows(2)
+                .position(|window| window == b"<<")
+            else {
+                break;
+            };
+            let start = position + relative + 2;
+            let Some(end) = line[start..].find(">>") else {
+                break;
+            };
+            let target = line[start..start + end].trim();
+            if !target.is_empty() {
+                anchors.insert(target.to_string());
+            }
+            position = start + end + 2;
+        }
+    }
+    anchors
+}
+
+fn heading_title(line: &str) -> Option<&str> {
+    let stars = line.bytes().take_while(|byte| *byte == b'*').count();
+    if stars == 0 {
+        return None;
+    }
+    let rest = line[stars..].strip_prefix(' ')?.trim();
+    (!rest.is_empty()).then_some(rest)
+}
+
+fn org_link_target(target: &str) -> Option<String> {
+    let target = target.trim();
+    if target.is_empty() {
+        return None;
+    }
+    if let Some(anchor) = target.strip_prefix('#') {
+        return (!anchor.is_empty()).then(|| format!("#{anchor}"));
+    }
+    if let Some(heading) = target.strip_prefix('*') {
+        let heading = heading.trim();
+        return (!heading.is_empty()).then(|| format!("#{heading}"));
+    }
+    if let Some(rest) = target.strip_prefix("file:") {
+        let path = rest.split("::").next().unwrap_or("").trim();
+        if let Some(anchor) = path.strip_prefix("#") {
+            return (!anchor.is_empty()).then(|| format!("#{anchor}"));
+        }
+        if let Some(anchor) = path.strip_prefix('*') {
+            return (!anchor.is_empty()).then(|| format!("#{}", anchor.trim()));
+        }
+        return (!path.is_empty()).then(|| path.to_string());
+    }
+    if let Some(id) = target.strip_prefix("id:") {
+        return (!id.is_empty()).then(|| format!("#{id}"));
+    }
+    if let Some(path) = target.strip_prefix("attachment:") {
+        return (!path.is_empty()).then(|| path.to_string());
+    }
+    Some(target.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,12 +247,28 @@ mod tests {
         assert_eq!(validate("#+END_SRC\n").len(), 1);
         assert!(
             validate(
-                "* Heading\n:PROPERTIES:\n:CUSTOM_ID: intro\n:END:\n[[#intro][go]]\n<<spot>>\n#+NAME: table\n"
+                "* Heading\n:PROPERTIES:\n:CUSTOM_ID: intro\n:ID: abc\n:END:\n[[#intro][go]]\n<<spot>>\n#+NAME: table\n"
             )
             .is_empty()
         );
         assert_eq!(validate(":CUSTOM_ID: a\n:CUSTOM_ID: a\n").len(), 1);
         assert_eq!(validate("<<a>>\n<<a>>\n").len(), 1);
         assert_eq!(validate("[[#missing][go]]\n").len(), 1);
+    }
+    #[test]
+    fn extracts_org_links_and_anchors() {
+        let text = "* Intro\n:PROPERTIES:\n:CUSTOM_ID: intro\n:ID: abc\n:END:\nSee [[#intro][go]] and [[file:guide.org::*Next][next]].\n<<spot>> [[id:abc][id]] [[*Intro]] <<other>>\n#+NAME: table\n";
+        let extracted: Vec<(usize, String)> = links(text)
+            .into_iter()
+            .map(|link| (link.line, link.target))
+            .collect();
+        assert!(extracted.contains(&(6, "#intro".to_string())));
+        assert!(extracted.contains(&(6, "guide.org".to_string())));
+        assert!(extracted.contains(&(7, "#abc".to_string())));
+        assert!(extracted.contains(&(7, "#Intro".to_string())));
+        let ids = anchors(text);
+        for id in ["intro", "spot", "abc", "other", "table", "Intro"] {
+            assert!(ids.contains(id), "missing anchor {id}");
+        }
     }
 }

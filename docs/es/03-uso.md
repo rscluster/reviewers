@@ -246,17 +246,41 @@ fn main() {
 ```
 
 `extract(format, text)` devuelve `Vec<Link>` en orden de aparición; cada `Link`
-tiene `line` (base 1) y `target`. Los formatos soportados son Markdown (enlaces
-inline y definiciones de referencia; se ignoran front matter, fences y código
-inline), HTML (`href`/`src`, omitiendo comentarios, declaraciones y contenido
-raw de `script`/`style`), CSS (`url(...)` y `@import`, omitiendo comentarios,
-cadenas y `url(#...)` de solo fragmento) y SVG/XML (`href`, `xlink:href`,
-cualquier `*:href` con namespace y `src`). Los demás formatos devuelven un
-vector vacío.
+tiene `line` (base 1) y `target`:
+
+- Markdown: enlaces inline y definiciones de referencia (se ignoran front
+  matter, fences y código inline).
+- HTML: `href`/`src` (se ignoran comentarios, declaraciones y `script`/`style`
+  raw).
+- CSS: `url(...)` y `@import` (se ignoran comentarios, cadenas y `url(#...)` de
+  solo fragmento).
+- SVG/XML: `href`, `xlink:href` (cualquier `*:href`) y `src`.
+- reStructuredText: hipervínculos embebidos, directivas image/figure/include,
+  destinos independientes, referencias internas y roles Sphinx
+  `:doc:`/`:download:`.
+- AsciiDoc: macros `link:`, `xref:`, `<<target>>`, `image::`/`image:` e
+  `include::`.
+- Org: enlaces `[[target]]` a archivos, URLs, custom IDs y titulares.
+- TeX: `\href`, `\url`, `\nolinkurl`, `\includegraphics`, `\input`,
+  `\include`, `\lstinputlisting`, `\verbatiminput`, `\hyperref`,
+  `\hyperlink` y referencias a etiquetas.
+- Typst: `#link`, `#image`, `#include`, `#import` (se omiten imports de
+  paquetes que empiezan con `@`), `#read`, `#bibliography`, `#ref(<label>)` y
+  `@label`.
+- BibTeX: campos `url` y `file`, y `\url{...}` dentro de valores de campos.
+- Protocol Buffers: rutas de `import` (incluidos `public` y `weak`).
+- OpenAPI, AsyncAPI, JSON Schema, JSON, JSONC, JSON5, JSON Lines y YAML:
+  destinos `$ref` sin fragmento.
+- iCalendar: propiedades `URL`, `SOURCE`, `ATTACH`, `IMAGE` y `CONFERENCE`.
+
+Los demás formatos devuelven un vector vacío.
 
 `anchors(format, text)` devuelve un `HashSet<String>` de anclas del mismo
-archivo: slugs de encabezados Markdown, `id` y `<a name>` de HTML, e `id` de
-SVG/XML; CSS y los demás formatos devuelven un conjunto vacío.
+archivo: slugs de encabezados Markdown, `id` y `<a name>` de HTML, `id` de
+SVG/XML, etiquetas explícitas y slugs de encabezado RST, anclas explícitas e
+IDs de encabezado AsciiDoc, nombres/custom IDs/IDs/destinos de radio/titulares
+Org, `\label`/`\hypertarget` TeX y `<label>` Typst. Los demás formatos
+devuelven un conjunto vacío.
 
 `is_external(target)` reconoce `http://`, `https://`, `mailto:`, `tel:`,
 `ftp:`, `//`, `data:`, `javascript:` y `blob:` sin distinguir mayúsculas.

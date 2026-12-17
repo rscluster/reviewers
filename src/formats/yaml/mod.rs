@@ -5,6 +5,12 @@ use std::collections::HashSet;
 
 use super::json::Value;
 
+use super::links::Link;
+
+pub(super) fn links(text: &str) -> Vec<Link> {
+    super::util::ref_links(text)
+}
+
 pub(super) fn validate(text: &str) -> Vec<String> {
     match parse_all(text) {
         Ok(_) => Vec::new(),

@@ -10,8 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Pure link extraction helpers under `formats::links`: `Link`, `extract`,
-  `anchors`, `is_external` and `split_anchor` for Markdown, HTML, CSS, SVG and
-  XML. No filesystem or network access is performed.
+  `anchors`, `is_external` and `split_anchor` for Markdown, HTML, CSS, SVG,
+  XML, reStructuredText, AsciiDoc, Org, TeX, Typst, BibTeX, Protocol Buffers,
+  JSON/YAML `$ref` documents and iCalendar. No filesystem or network access is
+  performed.
 
 ## [0.1.0] - 2026-12-16
 

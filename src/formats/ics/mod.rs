@@ -3,6 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::links::Link;
+
 pub(super) fn validate(text: &str) -> Vec<String> {
     validate_ics(text)
 }
@@ -275,6 +277,32 @@ fn valid_datetime(value: &str, require_utc: bool) -> bool {
     two(rest[1], rest[2]) <= 23 && two(rest[3], rest[4]) <= 59
 }
 
+pub(super) fn links(text: &str) -> Vec<Link> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut links = Vec::new();
+    for (line_no, line) in unfold(text) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok((name, rest)) = parse_property(trimmed) else {
+            continue;
+        };
+        let name = name.to_ascii_uppercase();
+        if matches!(
+            name.as_str(),
+            "URL" | "SOURCE" | "ATTACH" | "IMAGE" | "CONFERENCE"
+        ) && !rest.trim().is_empty()
+        {
+            links.push(Link {
+                line: line_no,
+                target: rest.trim().to_string(),
+            });
+        }
+    }
+    links
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,5 +324,20 @@ mod tests {
         assert!(validate(offset).is_empty(), "{:?}", validate(offset));
         let invalid = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:x\nBEGIN:VEVENT\nUID:1\nDTSTAMP:20261216T100000Z\nDTSTART:20261340T250000Z\nEND:VEVENT\nEND:VCALENDAR\n";
         assert_eq!(validate(invalid).len(), 1);
+    }
+    #[test]
+    fn extracts_ics_links() {
+        let text = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nURL:https://example.com/event\r\nATTACH:files/invite.pdf\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let extracted: Vec<(usize, String)> = links(text)
+            .into_iter()
+            .map(|link| (link.line, link.target))
+            .collect();
+        assert_eq!(
+            extracted,
+            vec![
+                (3, "https://example.com/event".to_string()),
+                (4, "files/invite.pdf".to_string()),
+            ]
+        );
     }
 }

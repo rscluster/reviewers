@@ -18,6 +18,22 @@ pub fn extract(format: DocFormat, text: &str) -> Vec<Link> {
         DocFormat::Html => super::html::links(text),
         DocFormat::Css => super::css::links(text),
         DocFormat::Svg | DocFormat::Xml => super::xml::links(text),
+        DocFormat::Rst => super::rst::links(text),
+        DocFormat::Asciidoc => super::adoc::links(text),
+        DocFormat::Org => super::org::links(text),
+        DocFormat::Tex => super::tex::links(text),
+        DocFormat::Typst => super::typ::links(text),
+        DocFormat::Bib => super::bib::links(text),
+        DocFormat::Proto => super::proto::links(text),
+        DocFormat::OpenApi => super::openapi::links(text),
+        DocFormat::AsyncApi => super::asyncapi::links(text),
+        DocFormat::JsonSchema => super::jsonschema::links(text),
+        DocFormat::Json => super::json::links(text),
+        DocFormat::Jsonc => super::jsonc::links(text),
+        DocFormat::Json5 => super::json5::links(text),
+        DocFormat::Jsonl => super::jsonl::links(text),
+        DocFormat::Yaml => super::yaml::links(text),
+        DocFormat::Ics => super::ics::links(text),
         _ => Vec::new(),
     }
 }
@@ -28,6 +44,11 @@ pub fn anchors(format: DocFormat, text: &str) -> HashSet<String> {
         DocFormat::Markdown => super::md::heading_slugs(text),
         DocFormat::Html => super::html::anchors(text),
         DocFormat::Svg | DocFormat::Xml => super::xml::anchors(text),
+        DocFormat::Rst => super::rst::anchors(text),
+        DocFormat::Asciidoc => super::adoc::anchors(text),
+        DocFormat::Org => super::org::anchors(text),
+        DocFormat::Tex => super::tex::anchors(text),
+        DocFormat::Typst => super::typ::anchors(text),
         _ => HashSet::new(),
     }
 }
@@ -107,6 +128,39 @@ mod tests {
             "pic.png"
         );
         assert!(extract(DocFormat::Json, "{\"href\":\"x\"}").is_empty());
+        assert_eq!(
+            extract(DocFormat::Rst, "See `home <index.html>`_.")[0].target,
+            "index.html"
+        );
+        assert_eq!(
+            extract(DocFormat::Asciidoc, "link:index.html[home]")[0].target,
+            "index.html"
+        );
+        assert_eq!(
+            extract(DocFormat::Org, "[[file:guide.org][guide]]")[0].target,
+            "guide.org"
+        );
+        assert_eq!(
+            extract(DocFormat::Tex, "\\href{guide.pdf}{guide}")[0].target,
+            "guide.pdf"
+        );
+        assert_eq!(
+            extract(DocFormat::Typst, "#link(\"guide.pdf\")[guide]")[0].target,
+            "guide.pdf"
+        );
+        assert_eq!(
+            extract(DocFormat::Bib, "@misc{a, url = {https://example.com}}")[0].target,
+            "https://example.com"
+        );
+        assert_eq!(
+            extract(DocFormat::Proto, "import \"common.proto\";")[0].target,
+            "common.proto"
+        );
+        assert_eq!(
+            extract(DocFormat::OpenApi, "$ref: ./schemas.yaml#/User")[0].target,
+            "./schemas.yaml#/User"
+        );
+        assert!(extract(DocFormat::OpenApi, "$ref: \"#/components/schemas/User\"").is_empty());
     }
 
     #[test]
@@ -115,5 +169,10 @@ mod tests {
         assert!(anchors(DocFormat::Html, "<div id=\"main\"></div>").contains("main"));
         assert!(anchors(DocFormat::Svg, "<svg><g id=\"layer\"/></svg>").contains("layer"));
         assert!(anchors(DocFormat::Css, "body {}").is_empty());
+        assert!(anchors(DocFormat::Rst, ".. _intro:\n").contains("intro"));
+        assert!(anchors(DocFormat::Asciidoc, "[[intro]]").contains("intro"));
+        assert!(anchors(DocFormat::Org, ":CUSTOM_ID: intro").contains("intro"));
+        assert!(anchors(DocFormat::Tex, "\\label{intro}").contains("intro"));
+        assert!(anchors(DocFormat::Typst, "= Intro <intro>").contains("intro"));
     }
 }

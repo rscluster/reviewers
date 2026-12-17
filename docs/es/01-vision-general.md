@@ -74,8 +74,8 @@ de gramáticas.
 | `parse_format` | Convierte un nombre o alias de formato en `DocFormat` |
 | `detect_format` | Infiere un formato a partir de una ruta de archivo |
 | `validate` | Valida el texto de un documento para un formato elegido |
-| `formats::links::extract` | Extrae enlaces de Markdown, HTML, CSS, SVG y XML |
-| `formats::links::anchors` | Recolecta anclas del mismo archivo para un formato |
+| `formats::links::extract` | Extrae enlaces de los formatos documentales soportados |
+| `formats::links::anchors` | Recolecta anclas del mismo archivo para un formato soportado |
 | `formats::links::is_external` | Clasifica esquemas de URL externos |
 | `formats::links::split_anchor` | Separa un destino en ruta y ancla opcional |
 | `formats::md::slugify` | Genera un slug amigable para URL a partir de un título |

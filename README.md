@@ -23,9 +23,10 @@ errors.
   and `*.schema.json`.
 - Format name parsing with common aliases (`md`, `yml`, `dotenv`, `terraform`,
   `protobuf`, ...).
-- Link extraction and classification helpers for Markdown, HTML, CSS, SVG and XML
-  under `reviewers::formats::links`, plus Markdown slug helpers (`slugify`,
-  `heading_slugs`).
+- Link extraction and classification helpers for Markdown, HTML, CSS, SVG, XML,
+  reStructuredText, AsciiDoc, Org, TeX, Typst, BibTeX, Protocol Buffers,
+  JSON/YAML `$ref` documents and iCalendar under `reviewers::formats::links`,
+  plus Markdown slug helpers (`slugify`, `heading_slugs`).
 - In-memory, side-effect-free inspection of text.
 - Complete bilingual documentation in English and Spanish.
 
@@ -95,6 +96,10 @@ assert!(anchors(DocFormat::Html, "<div id=\"main\">").contains("main"));
 assert_eq!(
     extract(DocFormat::Markdown, "[guide](guide.md)"),
     vec![Link { line: 1, target: "guide.md".to_string() }]
+);
+assert_eq!(
+    extract(DocFormat::Rst, "See `home <index.html>`_.")[0].target,
+    "index.html"
 );
 ```
 

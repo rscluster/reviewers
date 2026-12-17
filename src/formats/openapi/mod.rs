@@ -11,6 +11,12 @@ const METHODS: &[&str] = &[
     "get", "put", "post", "delete", "options", "head", "patch", "trace",
 ];
 
+use super::links::Link;
+
+pub(super) fn links(text: &str) -> Vec<Link> {
+    super::util::ref_links(text)
+}
+
 pub(super) fn validate(text: &str) -> Vec<String> {
     let root = match util::parse_structured(text) {
         Ok(value) => value,

@@ -72,8 +72,8 @@ hunks, invalid subtitle timings and similar document-level defects.
 | `parse_format` | Maps a format name or alias to a `DocFormat` |
 | `detect_format` | Infers a format from a file path |
 | `validate` | Validates document text for a chosen format |
-| `formats::links::extract` | Extracts links from Markdown, HTML, CSS, SVG and XML |
-| `formats::links::anchors` | Collects same-file anchors for a format |
+| `formats::links::extract` | Extracts links from supported document formats |
+| `formats::links::anchors` | Collects same-file anchors for a supported format |
 | `formats::links::is_external` | Classifies external URL schemes |
 | `formats::links::split_anchor` | Splits a target into path and optional anchor |
 | `formats::md::slugify` | Builds a URL-friendly slug from a heading title |

@@ -257,6 +257,23 @@ pub mod links {
 - CSS: `url(...)` and `@import` (quoted or unquoted), skipping comments,
   string contents and fragment-only `url(#...)` references.
 - SVG and XML: `href`, `src` and any namespaced `*:href` attribute.
+- reStructuredText: embedded hyperlinks, image/figure/include/literalinclude
+  directives, standalone targets, same-file references (`target_`,
+  `` `target`_ ``, `:ref:`) and Sphinx `:doc:`/`:download:` roles.
+- AsciiDoc: `link:`, `xref:`, `<<target>>`, `image::`, `image:` and
+  `include::` macros.
+- Org: `[[target]]` file, URL, custom-ID and headline links.
+- TeX: `\href`, `\url`, `\nolinkurl`, `\includegraphics`, `\input`,
+  `\include`, `\lstinputlisting`, `\verbatiminput`, `\hyperref`,
+  `\hyperlink` and label references (`\ref`, `\eqref`, `\pageref`,
+  `\autoref`, `\vref`, `\cref`, `\Cref`, `\nameref`).
+- Typst: `#link`, `#image`, `#include`, `#import` (package imports starting
+  with `@` skipped), `#read`, `#bibliography`, `#ref(<label>)` and `@label`.
+- BibTeX: `url` and `file` fields plus `\url{...}` inside field values.
+- Protocol Buffers: `import`, `import public` and `import weak` paths.
+- OpenAPI, AsyncAPI, JSON Schema, JSON, JSONC, JSON5, JSON Lines and YAML:
+  non-fragment `$ref` targets; same-file `#...` references are skipped.
+- iCalendar: `URL`, `SOURCE`, `ATTACH`, `IMAGE` and `CONFERENCE` properties.
 - Other formats return an empty vector.
 
 No IO or network access is performed; callers decide how to resolve paths.
@@ -268,6 +285,11 @@ No IO or network access is performed; callers decide how to resolve paths.
 - Markdown: heading slugs from `heading_slugs`.
 - HTML: `id` attributes and `name` attributes on `<a>`.
 - SVG and XML: `id` attributes.
+- reStructuredText: explicit `.. _label:` targets and heading slugs.
+- AsciiDoc: `[[id]]`, `[#id]`, `anchor:id[]` and heading IDs.
+- Org: `#+NAME:`, `:CUSTOM_ID:`, `:ID:`, `<<target>>` and headings.
+- TeX: `\label` and `\hypertarget`.
+- Typst: `<label>` definitions.
 - Other formats return an empty set.
 
 ### is_external and split_anchor

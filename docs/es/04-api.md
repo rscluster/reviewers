@@ -263,6 +263,26 @@ de aparición:
 - CSS: `url(...)` y `@import` (con o sin comillas), omitiendo comentarios,
   contenidos de cadenas y referencias de solo fragmento `url(#...)`.
 - SVG y XML: atributos `href`, `src` y cualquier `*:href` con namespace.
+- reStructuredText: hipervínculos embebidos, directivas
+  image/figure/include/literalinclude, destinos independientes, referencias
+  internas (`target_`, `` `target`_ ``, `:ref:`) y roles Sphinx
+  `:doc:`/`:download:`.
+- AsciiDoc: macros `link:`, `xref:`, `<<target>>`, `image::`, `image:` e
+  `include::`.
+- Org: enlaces `[[target]]` a archivos, URLs, custom IDs y titulares.
+- TeX: `\href`, `\url`, `\nolinkurl`, `\includegraphics`, `\input`,
+  `\include`, `\lstinputlisting`, `\verbatiminput`, `\hyperref`,
+  `\hyperlink` y referencias a etiquetas (`\ref`, `\eqref`, `\pageref`,
+  `\autoref`, `\vref`, `\cref`, `\Cref`, `\nameref`).
+- Typst: `#link`, `#image`, `#include`, `#import` (se omiten imports de
+  paquetes que empiezan con `@`), `#read`, `#bibliography`, `#ref(<label>)` y
+  `@label`.
+- BibTeX: campos `url` y `file`, y `\url{...}` dentro de valores de campos.
+- Protocol Buffers: rutas de `import`, `import public` e `import weak`.
+- OpenAPI, AsyncAPI, JSON Schema, JSON, JSONC, JSON5, JSON Lines y YAML:
+  destinos `$ref` sin fragmento; las referencias `#...` del mismo archivo se
+  omiten.
+- iCalendar: propiedades `URL`, `SOURCE`, `ATTACH`, `IMAGE` y `CONFERENCE`.
 - Los demás formatos devuelven un vector vacío.
 
 No realiza IO ni acceso a red; quien llama decide cómo resolver las rutas.
@@ -274,6 +294,11 @@ No realiza IO ni acceso a red; quien llama decide cómo resolver las rutas.
 - Markdown: slugs de encabezado de `heading_slugs`.
 - HTML: atributos `id` y atributos `name` en `<a>`.
 - SVG y XML: atributos `id`.
+- reStructuredText: destinos explícitos `.. _label:` y slugs de encabezado.
+- AsciiDoc: `[[id]]`, `[#id]`, `anchor:id[]` e IDs de encabezado.
+- Org: `#+NAME:`, `:CUSTOM_ID:`, `:ID:`, `<<target>>` y titulares.
+- TeX: `\label` y `\hypertarget`.
+- Typst: definiciones `<label>`.
 - Los demás formatos devuelven un conjunto vacío.
 
 ### is_external y split_anchor

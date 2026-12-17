@@ -243,16 +243,37 @@ fn main() {
 ```
 
 `extract(format, text)` returns `Vec<Link>` in source order, where each `Link`
-has a 1-based `line` and a `target`. Supported formats are Markdown (inline
-links and reference definitions; front matter, fences and inline code are
-ignored), HTML (`href`/`src`, skipping comments, declarations and raw
-`script`/`style` contents), CSS (`url(...)` and `@import`, skipping comments,
-strings and fragment-only `url(#...)`), and SVG/XML (`href`, `xlink:href`, any
-namespaced `*:href`, and `src`). Other formats return an empty vector.
+has a 1-based `line` and a `target`:
+
+- Markdown: inline links and reference definitions (front matter, fences and
+  inline code ignored).
+- HTML: `href`/`src` (comments, declarations and raw `script`/`style` ignored).
+- CSS: `url(...)` and `@import` (comments, strings and fragment-only `url(#...)`
+  ignored).
+- SVG/XML: `href`, `xlink:href` (any `*:href`) and `src`.
+- reStructuredText: embedded hyperlinks, image/figure/include directives,
+  standalone targets, same-file references and Sphinx `:doc:`/`:download:`.
+- AsciiDoc: `link:`, `xref:`, `<<target>>`, `image::`/`image:` and
+  `include::` macros.
+- Org: `[[target]]` file, URL, custom-ID and headline links.
+- TeX: `\href`, `\url`, `\nolinkurl`, `\includegraphics`, `\input`,
+  `\include`, `\lstinputlisting`, `\verbatiminput`, `\hyperref`,
+  `\hyperlink` and label references.
+- Typst: `#link`, `#image`, `#include`, `#import` (package imports starting
+  with `@` skipped), `#read`, `#bibliography`, `#ref(<label>)` and `@label`.
+- BibTeX: `url` and `file` fields plus `\url{...}` inside field values.
+- Protocol Buffers: `import` paths (including `public` and `weak`).
+- OpenAPI, AsyncAPI, JSON Schema, JSON, JSONC, JSON5, JSON Lines and YAML:
+  non-fragment `$ref` targets.
+- iCalendar: `URL`, `SOURCE`, `ATTACH`, `IMAGE` and `CONFERENCE` properties.
+
+Other formats return an empty vector.
 
 `anchors(format, text)` returns a `HashSet<String>` of same-file anchors:
-Markdown heading slugs, HTML `id` and `<a name>`, and SVG/XML `id`; CSS and
-other formats return an empty set.
+Markdown heading slugs, HTML `id` and `<a name>`, SVG/XML `id`, RST explicit
+labels and heading slugs, AsciiDoc explicit anchors and heading IDs, Org
+names/custom IDs/IDs/radio targets/headings, TeX `\label`/`\hypertarget` and
+Typst `<label>`. Other formats return an empty set.
 
 `is_external(target)` recognizes `http://`, `https://`, `mailto:`, `tel:`,
 `ftp:`, `//`, `data:`, `javascript:` and `blob:` case-insensitively.

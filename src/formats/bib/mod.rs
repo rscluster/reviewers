@@ -3,6 +3,8 @@
 
 use std::collections::HashSet;
 
+use super::links::Link;
+
 pub(super) fn validate(text: &str) -> Vec<String> {
     let mut parser = Parser::new(text);
     match parser.parse() {
@@ -252,6 +254,211 @@ impl Parser {
     }
 }
 
+pub(super) fn links(text: &str) -> Vec<Link> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let chars: Vec<char> = text.chars().collect();
+    let mut links = Vec::new();
+    let mut index = 0;
+    let mut line = 1usize;
+    while index < chars.len() {
+        let character = chars[index];
+        match character {
+            '\n' => {
+                line += 1;
+                index += 1;
+            }
+            '%' => {
+                while index < chars.len() && chars[index] != '\n' {
+                    index += 1;
+                }
+            }
+            character if character.is_alphabetic() || character == '_' => {
+                let mut end = index + 1;
+                while end < chars.len()
+                    && (chars[end].is_alphanumeric() || matches!(chars[end], '_' | '-' | '.'))
+                {
+                    end += 1;
+                }
+                let field: String = chars[index..end]
+                    .iter()
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+                let mut cursor = end;
+                skip_space(&chars, &mut cursor, &mut line);
+                if chars.get(cursor) == Some(&'=') {
+                    cursor += 1;
+                    skip_space(&chars, &mut cursor, &mut line);
+                    let value_line = line;
+                    if let Some((value, next)) = read_value(&chars, cursor, &mut line) {
+                        record_value(&field, &value, value_line, &mut links);
+                        index = next;
+                        continue;
+                    }
+                }
+                index = end;
+            }
+            _ => index += 1,
+        }
+    }
+    links
+}
+
+fn skip_space(chars: &[char], index: &mut usize, line: &mut usize) {
+    loop {
+        while *index < chars.len() && chars[*index].is_whitespace() {
+            if chars[*index] == '\n' {
+                *line += 1;
+            }
+            *index += 1;
+        }
+        if *index < chars.len() && chars[*index] == '%' {
+            while *index < chars.len() && chars[*index] != '\n' {
+                *index += 1;
+            }
+            continue;
+        }
+        break;
+    }
+}
+
+fn read_value(chars: &[char], start: usize, line: &mut usize) -> Option<(String, usize)> {
+    let mut index = start;
+    match chars.get(index)? {
+        '{' => {
+            index += 1;
+            let mut depth = 1usize;
+            let mut value = String::new();
+            while index < chars.len() {
+                let character = chars[index];
+                index += 1;
+                match character {
+                    '{' => {
+                        depth += 1;
+                        value.push(character);
+                    }
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some((value.trim().to_string(), index));
+                        }
+                        value.push(character);
+                    }
+                    '\n' => {
+                        *line += 1;
+                        value.push(' ');
+                    }
+                    '\\' if index < chars.len() => {
+                        value.push(character);
+                        if chars[index] == '\n' {
+                            *line += 1;
+                        }
+                        value.push(chars[index]);
+                        index += 1;
+                    }
+                    _ => value.push(character),
+                }
+            }
+            Some((value.trim().to_string(), index))
+        }
+        '"' => {
+            index += 1;
+            let mut depth = 0usize;
+            let mut value = String::new();
+            while index < chars.len() {
+                let character = chars[index];
+                if character == '\\' && index + 1 < chars.len() {
+                    value.push(character);
+                    if chars[index + 1] == '\n' {
+                        *line += 1;
+                    }
+                    value.push(chars[index + 1]);
+                    index += 2;
+                    continue;
+                }
+                if character == '{' {
+                    depth += 1;
+                } else if character == '}' {
+                    depth = depth.saturating_sub(1);
+                } else if character == '"' && depth == 0 {
+                    index += 1;
+                    return Some((value.trim().to_string(), index));
+                }
+                if character == '\n' {
+                    *line += 1;
+                    value.push(' ');
+                } else {
+                    value.push(character);
+                }
+                index += 1;
+            }
+            Some((value.trim().to_string(), index))
+        }
+        _ => {
+            let start = index;
+            while index < chars.len()
+                && !chars[index].is_whitespace()
+                && !matches!(chars[index], ',' | '}' | ')' | '#')
+            {
+                index += 1;
+            }
+            Some((chars[start..index].iter().collect::<String>(), index))
+        }
+    }
+}
+
+fn record_value(field: &str, value: &str, line: usize, links: &mut Vec<Link>) {
+    let mut found_command = false;
+    for target in url_commands(value) {
+        if !target.is_empty() {
+            links.push(Link { line, target });
+            found_command = true;
+        }
+    }
+    if field == "url" && !found_command && !value.is_empty() {
+        links.push(Link {
+            line,
+            target: value.to_string(),
+        });
+    } else if field == "file" && !found_command && !value.is_empty() {
+        let path = file_path(value);
+        if !path.is_empty() {
+            links.push(Link { line, target: path });
+        }
+    }
+}
+
+fn url_commands(value: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    let mut rest = value;
+    while let Some(position) = rest.find("\\url{") {
+        let after = &rest[position + 5..];
+        let Some(end) = after.find('}') else {
+            break;
+        };
+        let target = after[..end].trim();
+        if !target.is_empty() {
+            targets.push(target.to_string());
+        }
+        rest = &after[end + 1..];
+    }
+    targets
+}
+
+fn file_path(value: &str) -> String {
+    let value = value.trim();
+    if let Some(rest) = value.strip_prefix(':')
+        && let Some((path, _)) = rest.split_once(':')
+    {
+        return path.trim().to_string();
+    }
+    if let Some((path, kind)) = value.rsplit_once(':')
+        && matches!(kind, "PDF" | "PS" | "DVI" | "HTML" | "TXT")
+    {
+        return path.trim().to_string();
+    }
+    value.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +473,21 @@ mod tests {
             1
         );
         assert_eq!(validate("@article{dev, title = {a}, title = {b}}").len(), 1);
+    }
+    #[test]
+    fn extracts_bib_links() {
+        let text = "@article{dev,\n  title = {Docs},\n  url = {https://example.com},\n  file = {papers/doc.pdf},\n  note = {\\url{https://mirror.example.com}}\n}\n";
+        let extracted: Vec<(usize, String)> = links(text)
+            .into_iter()
+            .map(|link| (link.line, link.target))
+            .collect();
+        assert_eq!(
+            extracted,
+            vec![
+                (3, "https://example.com".to_string()),
+                (4, "papers/doc.pdf".to_string()),
+                (5, "https://mirror.example.com".to_string()),
+            ]
+        );
     }
 }
