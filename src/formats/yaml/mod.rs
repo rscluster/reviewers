@@ -5,6 +5,12 @@ use std::collections::HashSet;
 
 use super::json::Value;
 
+use super::links::Link;
+
+pub(super) fn links(text: &str) -> Vec<Link> {
+    super::util::ref_links(text)
+}
+
 pub(super) fn validate(text: &str) -> Vec<String> {
     match parse_all(text) {
         Ok(_) => Vec::new(),
@@ -421,26 +427,31 @@ fn parse_value_with_nested(
     let mut rest = raw.trim();
     loop {
         if let Some(after) = rest.strip_prefix('&') {
-            let name_len = after
-                .chars()
-                .take_while(|ch| !ch.is_whitespace() && !matches!(ch, ',' | ']' | '}'))
-                .count();
-            if name_len == 0 {
+            let name_end = after
+                .char_indices()
+                .find(|(_, ch)| ch.is_whitespace() || matches!(ch, ',' | ']' | '}'))
+                .map(|(index, _)| index)
+                .unwrap_or(after.len());
+            if name_end == 0 {
                 return Err(format!("line {line_no}: empty anchor name"));
             }
-            let name: String = after.chars().take(name_len).collect();
-            if !ctx.anchors.insert(name.clone()) {
+            let name = &after[..name_end];
+            if !ctx.anchors.insert(name.to_string()) {
                 return Err(format!("line {line_no}: duplicate anchor '&{name}'"));
             }
-            rest = after[name.len()..].trim();
+            rest = after[name_end..].trim();
             if rest.is_empty() {
                 return parse_nested_value(lines, index, parent_indent, ctx);
             }
             continue;
         }
         if let Some(after) = rest.strip_prefix('!') {
-            let tag_len = after.chars().take_while(|ch| !ch.is_whitespace()).count();
-            rest = after[tag_len..].trim();
+            let tag_end = after
+                .char_indices()
+                .find(|(_, ch)| ch.is_whitespace())
+                .map(|(index, _)| index)
+                .unwrap_or(after.len());
+            rest = after[tag_end..].trim();
             if rest.is_empty() {
                 return parse_nested_value(lines, index, parent_indent, ctx);
             }
@@ -880,6 +891,19 @@ mod tests {
                 .and_then(|v| v.get("host"))
                 .and_then(Value::as_str),
             Some("localhost")
+        );
+    }
+    #[test]
+    fn accepts_multibyte_anchor_and_tag_names() {
+        assert!(
+            validate("key: &é value\nother: *é\n").is_empty(),
+            "{:?}",
+            validate("key: &é value\nother: *é\n")
+        );
+        assert!(
+            validate("key: !é value\n").is_empty(),
+            "{:?}",
+            validate("key: !é value\n")
         );
     }
 }

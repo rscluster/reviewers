@@ -1,6 +1,7 @@
 # reviewers
 
 [![CI](https://github.com/rscluster/reviewers/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rscluster/reviewers/actions/workflows/ci.yml)
+[![Security](https://github.com/rscluster/reviewers/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/rscluster/reviewers/actions/workflows/security.yml)
 [![Crates.io](https://img.shields.io/crates/v/reviewers.svg)](https://crates.io/crates/reviewers)
 [![docs.rs](https://docs.rs/reviewers/badge.svg)](https://docs.rs/reviewers)
 [![MSRV](https://img.shields.io/badge/MSRV-1.97.0-blue.svg)](https://www.rust-lang.org)
@@ -23,7 +24,19 @@ errors.
   and `*.schema.json`.
 - Format name parsing with common aliases (`md`, `yml`, `dotenv`, `terraform`,
   `protobuf`, ...).
-- Markdown helpers: `slugify` and `heading_slugs`.
+- Link extraction and classification helpers for Markdown, HTML, CSS, SVG, XML,
+  reStructuredText, AsciiDoc, Org, TeX, Typst, BibTeX, Protocol Buffers,
+  JSON/YAML `$ref` documents and iCalendar under `reviewers::formats::links`,
+  plus `supports_anchors` and Markdown outline helpers (`Heading`, `headings`,
+  `slugify`, `heading_slugs`).
+- JSON Schema instance validation with `validate_instance`, accepting JSON or
+  YAML schemas and returning path-prefixed errors for a JSON document.
+- Keep a Changelog validation under `reviewers::changelog`, returning parsed
+  versions and errors from pure text input.
+- Structured validation diagnostics (`Diagnostic`, `validate_diagnostics`) with
+  parsed line numbers alongside the existing string messages.
+- EditorConfig semantic validation under `reviewers::editorconfig`, returning
+  section counts and errors.
 - In-memory, side-effect-free inspection of text.
 - Complete bilingual documentation in English and Spanish.
 
@@ -37,7 +50,7 @@ Or add it to `Cargo.toml` manually:
 
 ```toml
 [dependencies]
-reviewers = "0.1.0"
+reviewers = "0.1.1"
 ```
 
 ## Quick start
@@ -75,10 +88,68 @@ fn main() -> Result<(), std::io::Error> {
 Markdown helpers are available under `reviewers::formats::md`:
 
 ```rust
-use reviewers::formats::md::{heading_slugs, slugify};
+use reviewers::formats::md::{heading_slugs, headings, slugify};
 
 assert_eq!(slugify("Hello, World!"), "hello-world");
 assert!(heading_slugs("# Hello\n## Details\n").contains("details"));
+let outline = headings("# Hello\n## Details\n");
+assert_eq!(outline[1].slug, "details");
+```
+
+Validate a JSON document against a JSON Schema subset:
+
+```rust
+use reviewers::validate_instance;
+
+let errors = validate_instance(r#"{"type":"object","required":["name"]}"#, "{}").unwrap();
+assert!(errors.iter().any(|error| error.contains("missing required property 'name'")));
+```
+
+Validate a Keep a Changelog file:
+
+```rust
+use reviewers::changelog::validate;
+
+let report = validate("# Changelog\n\n## [Unreleased]\n\n### Added\n\n- item\n");
+assert!(report.is_valid());
+```
+
+Get structured diagnostics with line numbers:
+
+```rust
+use reviewers::{DocFormat, validate_diagnostics};
+
+let diagnostics = validate_diagnostics(DocFormat::Markdown, "# Title\n\n```\n");
+assert_eq!(diagnostics[0].line, Some(3));
+```
+
+Validate an `.editorconfig` document:
+
+```rust
+use reviewers::editorconfig;
+
+let report = editorconfig::validate("root = true\n\n[*]\nindent_style = space\n");
+assert!(report.is_valid());
+assert_eq!(report.sections, 1);
+```
+
+Link extraction helpers are pure functions under `reviewers::formats::links`:
+
+```rust
+use reviewers::DocFormat;
+use reviewers::formats::links::{Link, anchors, extract, is_external, split_anchor};
+
+assert!(is_external("https://example.com"));
+assert_eq!(split_anchor("guide.md#intro").0, "guide.md");
+assert!(anchors(DocFormat::Html, "<div id=\"main\">").contains("main"));
+assert_eq!(
+    extract(DocFormat::Markdown, "[guide](guide.md)"),
+    vec![Link { line: 1, target: "guide.md".to_string() }]
+);
+assert_eq!(
+    extract(DocFormat::Rst, "See `home <index.html>`_.")[0].target,
+    "index.html"
+);
 ```
 
 ## Supported formats

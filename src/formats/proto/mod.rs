@@ -3,6 +3,8 @@
 
 use std::collections::HashSet;
 
+use super::links::Link;
+
 pub(super) fn validate(text: &str) -> Vec<String> {
     match validate_proto(text) {
         Ok(()) => Vec::new(),
@@ -594,6 +596,102 @@ impl Parser {
     }
 }
 
+pub(super) fn links(text: &str) -> Vec<Link> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let chars: Vec<char> = text.chars().collect();
+    let mut links = Vec::new();
+    let mut index = 0;
+    let mut line = 1usize;
+    let mut import_line: Option<usize> = None;
+    while index < chars.len() {
+        let character = chars[index];
+        match character {
+            '\n' => {
+                line += 1;
+                index += 1;
+            }
+            c if c.is_whitespace() => index += 1,
+            '/' if chars.get(index + 1) == Some(&'/') => {
+                while index < chars.len() && chars[index] != '\n' {
+                    index += 1;
+                }
+            }
+            '/' if chars.get(index + 1) == Some(&'*') => {
+                index += 2;
+                while index < chars.len() {
+                    if chars[index] == '*' && chars.get(index + 1) == Some(&'/') {
+                        index += 2;
+                        break;
+                    }
+                    if chars[index] == '\n' {
+                        line += 1;
+                    }
+                    index += 1;
+                }
+            }
+            '"' | '\'' => {
+                let quote = character;
+                index += 1;
+                let mut value = String::new();
+                while index < chars.len() {
+                    let current = chars[index];
+                    if current == '\\' {
+                        index += 1;
+                        if index < chars.len() {
+                            if chars[index] == '\n' {
+                                line += 1;
+                            } else {
+                                value.push(chars[index]);
+                            }
+                            index += 1;
+                        }
+                        continue;
+                    }
+                    if current == quote {
+                        index += 1;
+                        break;
+                    }
+                    if current == '\n' {
+                        line += 1;
+                    } else {
+                        value.push(current);
+                    }
+                    index += 1;
+                }
+                if let Some(start_line) = import_line.take()
+                    && !value.is_empty()
+                {
+                    links.push(Link {
+                        line: start_line,
+                        target: value,
+                    });
+                }
+            }
+            c if c.is_alphabetic() || c == '_' => {
+                let start = index;
+                index += 1;
+                while index < chars.len() && (chars[index].is_alphanumeric() || chars[index] == '_')
+                {
+                    index += 1;
+                }
+                let ident: String = chars[start..index].iter().collect();
+                if ident == "import" {
+                    import_line = Some(line);
+                } else if import_line.is_some() && matches!(ident.as_str(), "public" | "weak") {
+                    // Modifiers between `import` and the path string.
+                } else {
+                    import_line = None;
+                }
+            }
+            _ => {
+                import_line = None;
+                index += 1;
+            }
+        }
+    }
+    links
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -609,6 +707,22 @@ mod tests {
         assert_eq!(
             validate("syntax = \"proto3\"; enum E { A = 1; B = 2; }").len(),
             1
+        );
+    }
+    #[test]
+    fn extracts_proto_imports() {
+        let text = "syntax = \"proto3\";\nimport \"common/types.proto\";\nimport public \"shared/api.proto\";\n// import \"ignored.proto\";\n/* import \"also.proto\"; */\nimport weak 'weak.proto';\n";
+        let extracted: Vec<(usize, String)> = links(text)
+            .into_iter()
+            .map(|link| (link.line, link.target))
+            .collect();
+        assert_eq!(
+            extracted,
+            vec![
+                (2, "common/types.proto".to_string()),
+                (3, "shared/api.proto".to_string()),
+                (6, "weak.proto".to_string()),
+            ]
         );
     }
 }

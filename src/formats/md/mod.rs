@@ -6,7 +6,9 @@ mod slug;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-pub use slug::{heading_slugs, slugify};
+use super::links::Link;
+
+pub use slug::{Heading, heading_slugs, headings, slugify};
 
 pub fn validate(text: &str) -> Vec<String> {
     let mut errors = Vec::new();
@@ -408,7 +410,7 @@ fn front_matter_range(lines: &[&str]) -> Option<(usize, usize)> {
         .map(|(end, _)| (0, end))
 }
 
-fn fence_marker(trimmed: &str) -> Option<(char, usize)> {
+pub(crate) fn fence_marker(trimmed: &str) -> Option<(char, usize)> {
     let character = trimmed.chars().next()?;
     if character != '`' && character != '~' {
         return None;
@@ -423,6 +425,225 @@ fn heading_marker(line: &str) -> Option<usize> {
     } else {
         None
     }
+}
+
+pub(super) fn links(text: &str) -> Vec<Link> {
+    let lines: Vec<&str> = text.lines().collect();
+    let front_matter = front_matter_range(&lines);
+    let mut links = Vec::new();
+    let mut fence: Option<(char, usize)> = None;
+    let mut inline: Option<usize> = None;
+    for (index, raw_line) in lines.iter().enumerate() {
+        let line_number = index + 1;
+        let line = if index == 0 {
+            raw_line.trim_start_matches('\u{feff}')
+        } else {
+            raw_line
+        };
+        if let Some((start, end)) = front_matter
+            && index >= start
+            && index <= end
+        {
+            continue;
+        }
+        let trimmed = line.trim_start();
+        if let Some((character, count)) = fence_marker(trimmed) {
+            match fence {
+                None => fence = Some((character, count)),
+                Some((open_character, open_count))
+                    if character == open_character && count >= open_count =>
+                {
+                    fence = None;
+                }
+                Some(_) => {}
+            }
+            continue;
+        }
+        if fence.is_some() {
+            continue;
+        }
+        if let Some(target) = reference_target(trimmed) {
+            links.push(Link {
+                line: line_number,
+                target,
+            });
+            continue;
+        }
+        extract_line_links(line, line_number, &mut inline, &mut links);
+    }
+    links
+}
+
+fn reference_target(line: &str) -> Option<String> {
+    if !line.starts_with('[') {
+        return None;
+    }
+    let close = line[1..].find(']')? + 1;
+    let label = &line[1..close];
+    if label.is_empty() || label.starts_with('^') {
+        return None;
+    }
+    let rest = line.get(close + 1..)?.strip_prefix(':')?;
+    parse_destination(rest.trim_start())
+}
+
+fn parse_destination(rest: &str) -> Option<String> {
+    if let Some(stripped) = rest.strip_prefix('<') {
+        let end = stripped.find('>')?;
+        let target = stripped[..end].trim();
+        (!target.is_empty()).then(|| target.to_string())
+    } else {
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let target = &rest[..end];
+        (!target.is_empty()).then(|| target.to_string())
+    }
+}
+
+fn extract_line_links(
+    line: &str,
+    line_number: usize,
+    inline: &mut Option<usize>,
+    links: &mut Vec<Link>,
+) {
+    let chars: Vec<char> = line.chars().collect();
+    let mut index = 0;
+    while index < chars.len() {
+        if let Some(run) = *inline {
+            if chars[index] == '`' {
+                let candidate = run_length(&chars, index, '`');
+                index += candidate;
+                if candidate == run {
+                    *inline = None;
+                }
+            } else {
+                index += 1;
+            }
+            continue;
+        }
+        let character = chars[index];
+        if character == '\\' {
+            index += 2;
+            continue;
+        }
+        if character == '`' {
+            let run = run_length(&chars, index, '`');
+            *inline = Some(run);
+            index += run;
+            continue;
+        }
+        if character == ']'
+            && chars.get(index + 1) == Some(&'(')
+            && let Some((target, next)) = inline_destination(&chars, index + 2)
+        {
+            if !target.is_empty() {
+                links.push(Link {
+                    line: line_number,
+                    target,
+                });
+            }
+            index = next;
+            continue;
+        }
+        index += 1;
+    }
+}
+
+fn inline_destination(chars: &[char], start: usize) -> Option<(String, usize)> {
+    let mut index = start;
+    while chars.get(index).is_some_and(|ch| ch.is_whitespace()) {
+        index += 1;
+    }
+    if index >= chars.len() {
+        return None;
+    }
+    let target = if chars[index] == '<' {
+        index += 1;
+        let mut target = String::new();
+        while index < chars.len() && chars[index] != '>' {
+            if chars[index] == '\\' && index + 1 < chars.len() {
+                index += 1;
+            }
+            target.push(chars[index]);
+            index += 1;
+        }
+        if index >= chars.len() {
+            return None;
+        }
+        index += 1;
+        target.trim().to_string()
+    } else {
+        let mut target = String::new();
+        let mut depth = 0usize;
+        while index < chars.len() {
+            let ch = chars[index];
+            if ch == '\\' && index + 1 < chars.len() {
+                target.push(chars[index + 1]);
+                index += 2;
+                continue;
+            }
+            if ch == '(' {
+                depth += 1;
+                target.push(ch);
+                index += 1;
+                continue;
+            }
+            if ch == ')' {
+                if depth == 0 {
+                    break;
+                }
+                depth -= 1;
+                target.push(ch);
+                index += 1;
+                continue;
+            }
+            if ch.is_whitespace() {
+                break;
+            }
+            target.push(ch);
+            index += 1;
+        }
+        target.trim().to_string()
+    };
+    if chars.get(index) == Some(&')') {
+        return Some((target, index + 1));
+    }
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    while index < chars.len() {
+        let ch = chars[index];
+        if let Some(active) = quote {
+            if ch == '\\' {
+                index += 2;
+                continue;
+            }
+            if ch == active {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        match ch {
+            '\\' => {
+                index += 2;
+                continue;
+            }
+            '"' | '\'' => {
+                quote = Some(ch);
+                index += 1;
+            }
+            '(' => {
+                depth += 1;
+                index += 1;
+            }
+            ')' if depth > 0 => {
+                depth -= 1;
+                index += 1;
+            }
+            ')' => return Some((target, index + 1)),
+            _ => index += 1,
+        }
+    }
+    None
 }
 
 #[derive(Default)]
@@ -649,5 +870,29 @@ mod tests {
     fn treats_unclosed_front_matter_as_rule() {
         let errors = validate("---\ntitle: x\n\n# Title\n");
         assert!(!errors.iter().any(|error| error.contains("front matter")));
+    }
+
+    #[test]
+    fn extracts_markdown_links() {
+        let text = "# Title\n\nSee [doc](guide.md) and ![img](<pic file.png>).\n\n[id]: other.md\n`[code](code.md)`\n```\n[fence](fence.md)\n```\n";
+        let targets: Vec<(usize, String)> = links(text)
+            .into_iter()
+            .map(|link| (link.line, link.target))
+            .collect();
+        assert_eq!(
+            targets,
+            vec![
+                (3, "guide.md".to_string()),
+                (3, "pic file.png".to_string()),
+                (5, "other.md".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn extracts_nested_and_titled_markdown_links() {
+        let text = "# Title\n\n[x](docs/a_(b).md) and [y](guide.md \"Title\")\n";
+        let targets: Vec<String> = links(text).into_iter().map(|link| link.target).collect();
+        assert_eq!(targets, vec!["docs/a_(b).md", "guide.md"]);
     }
 }

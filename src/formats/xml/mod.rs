@@ -3,6 +3,8 @@
 
 use std::collections::HashSet;
 
+use super::links::Link;
+
 #[derive(Debug, Clone)]
 pub(crate) struct Tag {
     pub name: String,
@@ -21,6 +23,45 @@ pub(crate) fn scan_tags(text: &str) -> Result<Vec<Tag>, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut parser = Parser::new(text);
     parser.parse()
+}
+
+pub(super) fn links(text: &str) -> Vec<Link> {
+    let Ok(tags) = scan_tags(text) else {
+        return Vec::new();
+    };
+    let mut links = Vec::new();
+    for tag in tags {
+        for (name, value) in tag.attrs {
+            let lower = name.to_ascii_lowercase();
+            let target = value.trim();
+            if (lower == "href" || lower == "src" || lower.ends_with(":href")) && !target.is_empty()
+            {
+                links.push(Link {
+                    line: tag.line,
+                    target: target.to_string(),
+                });
+            }
+        }
+    }
+    links
+}
+
+pub(super) fn anchors(text: &str) -> HashSet<String> {
+    let Ok(tags) = scan_tags(text) else {
+        return HashSet::new();
+    };
+    let mut anchors = HashSet::new();
+    for tag in tags {
+        for (name, value) in tag.attrs {
+            if name.eq_ignore_ascii_case("id") {
+                let anchor = value.trim();
+                if !anchor.is_empty() {
+                    anchors.insert(anchor.to_string());
+                }
+            }
+        }
+    }
+    anchors
 }
 
 struct Parser {
@@ -426,5 +467,12 @@ mod tests {
         assert_eq!(validate("<root a=\"1\" a=\"2\"/>").len(), 1);
         assert_eq!(validate("<root>&broken</root>").len(), 1);
         assert_eq!(validate("<root/>text").len(), 1);
+    }
+    #[test]
+    fn extracts_xml_links_and_anchors() {
+        let text = "<svg xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"layer\"><image href=\"pic.png\"/><use xlink:href=\"#layer\"/></g></svg>";
+        let targets: Vec<String> = links(text).into_iter().map(|link| link.target).collect();
+        assert_eq!(targets, vec!["pic.png", "#layer"]);
+        assert!(anchors(text).contains("layer"));
     }
 }

@@ -1,6 +1,12 @@
 // Copyright (C) 2026 x@xscriptor.com
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::links::Link;
+
+pub(super) fn links(text: &str) -> Vec<Link> {
+    super::util::ref_links(text)
+}
+
 pub(super) fn validate(text: &str) -> Vec<String> {
     let stripped = match strip_comments(text) {
         Ok(stripped) => stripped,

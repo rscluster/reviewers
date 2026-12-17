@@ -2,10 +2,47 @@
 
 All notable changes to this project are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-and this project adheres to [Semantic Versioning](https://semver.org/).
+## [0.1.1] - 2026-12-17
 
-## [Unreleased]
+### Added
+
+- Pure link extraction helpers under `formats::links`: `Link`, `extract`,
+  `anchors`, `is_external`, `split_anchor` and `supports_anchors` for Markdown,
+  HTML, CSS, SVG, XML, reStructuredText, AsciiDoc, Org, TeX, Typst, BibTeX,
+  Protocol Buffers, JSON/YAML `$ref` documents and iCalendar. No filesystem or
+  network access is performed.
+- Markdown outline helpers under `formats::md`: `Heading` and `headings` return
+  heading level, title and unique slug; `heading_slugs` builds on them.
+- JSON Schema instance validation: `validate_instance` and `InstanceError`
+  validate a strict JSON document against a JSON or YAML schema subset and
+  report path-prefixed errors (`$`, `$.key`, `$[index]`).
+- Keep a Changelog validation under `changelog`: `validate` returns a `Report`
+  with parsed `Version` entries and errors.
+- Structured diagnostics: `Diagnostic` (`line` and `message`) and
+  `validate_diagnostics(format, text)`, which pairs each error from `validate`
+  with its parsed 1-based line when present.
+- EditorConfig semantic validation under `editorconfig`: `validate` returns a
+  `Report` with the section count and errors for structure, `root = true` and
+  common property values.
+- Deterministic robustness/security test in `tests/robustness.rs` running all
+  validators and pure helpers over adversarial and pseudo-random UTF-8 input
+  to assert that they never panic.
+- Security workflow (`security.yml`) that verifies the crate remains
+  dependency-free and runs `cargo audit` against the RustSec advisory database;
+  both CI and Security workflows run only for pull requests targeting `dev` or
+  `main`, and the README shows a Security badge.
+- `scripts/ci.sh` local validation runner (format, Clippy, tests, package
+  verification, zero-dependency check and RustSec audit when installed).
+
+### Fixed
+
+- YAML parsing no longer panics when an anchor or tag name contains multibyte
+  UTF-8 characters; character offsets were used as byte indices when slicing.
+
+### Changed
+
+- `heading_slugs` and the new `headings` helper now skip YAML front matter and
+  track both backtick and tilde fenced code blocks, including longer fences.
 
 ## [0.1.0] - 2026-12-16
 

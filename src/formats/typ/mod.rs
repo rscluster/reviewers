@@ -1,7 +1,9 @@
 // Copyright (C) 2026 x@xscriptor.com
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+use super::links::Link;
 
 pub(super) fn validate(text: &str) -> Vec<String> {
     let mut errors = Vec::new();
@@ -161,6 +163,247 @@ fn is_label_char(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b':' | b'.')
 }
 
+pub(super) fn links(text: &str) -> Vec<Link> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut links = Vec::new();
+    let mut index = 0;
+    let mut line = 1usize;
+    while index < chars.len() {
+        match chars[index] {
+            '\n' => {
+                line += 1;
+                index += 1;
+            }
+            '/' if chars.get(index + 1) == Some(&'/') => {
+                while index < chars.len() && chars[index] != '\n' {
+                    index += 1;
+                }
+            }
+            '/' if chars.get(index + 1) == Some(&'*') => {
+                index += 2;
+                while index < chars.len() {
+                    if chars[index] == '*' && chars.get(index + 1) == Some(&'/') {
+                        index += 2;
+                        break;
+                    }
+                    if chars[index] == '\n' {
+                        line += 1;
+                    }
+                    index += 1;
+                }
+            }
+            '"' => {
+                let _ = read_string(&chars, &mut index, &mut line);
+            }
+            '#' => {
+                let mut end = index + 1;
+                while end < chars.len() && chars[end].is_ascii_alphabetic() {
+                    end += 1;
+                }
+                let command: String = chars[index + 1..end].iter().collect();
+                let start_line = line;
+                if matches!(
+                    command.as_str(),
+                    "link" | "image" | "include" | "import" | "read" | "bibliography"
+                ) {
+                    let mut cursor = end;
+                    skip_space(&chars, &mut cursor, &mut line);
+                    if chars.get(cursor) == Some(&'(') {
+                        cursor += 1;
+                        skip_space(&chars, &mut cursor, &mut line);
+                    }
+                    if let Some(target) = peek_string(&chars, cursor) {
+                        let target = target.trim();
+                        if !target.is_empty() && !(command == "import" && target.starts_with('@')) {
+                            links.push(Link {
+                                line: start_line,
+                                target: target.to_string(),
+                            });
+                        }
+                        let mut next = cursor;
+                        let _ = read_string(&chars, &mut next, &mut line);
+                        index = next;
+                        continue;
+                    }
+                } else if command == "ref" {
+                    let mut cursor = end;
+                    skip_space(&chars, &mut cursor, &mut line);
+                    if chars.get(cursor) == Some(&'(') {
+                        cursor += 1;
+                        skip_space(&chars, &mut cursor, &mut line);
+                        if let Some((label, next)) = parse_label_at(&chars, cursor) {
+                            links.push(Link {
+                                line: start_line,
+                                target: format!("#{label}"),
+                            });
+                            index = next;
+                            continue;
+                        }
+                    }
+                }
+                index = end;
+            }
+            '@' => {
+                let previous = index
+                    .checked_sub(1)
+                    .and_then(|offset| chars.get(offset))
+                    .copied();
+                if !previous
+                    .is_some_and(|character| character.is_ascii_alphanumeric() || character == '.')
+                {
+                    let mut end = index + 1;
+                    while end < chars.len() && is_typst_label_char(chars[end]) {
+                        end += 1;
+                    }
+                    let mut label: String = chars[index + 1..end].iter().collect();
+                    while label.ends_with(['.', ':', '-', '_']) {
+                        label.pop();
+                    }
+                    if !label.is_empty() {
+                        links.push(Link {
+                            line,
+                            target: format!("#{label}"),
+                        });
+                    }
+                    index = end;
+                    continue;
+                }
+                index += 1;
+            }
+            _ => index += 1,
+        }
+    }
+    links
+}
+
+pub(super) fn anchors(text: &str) -> HashSet<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut anchors = HashSet::new();
+    let mut index = 0;
+    let mut line = 1usize;
+    while index < chars.len() {
+        match chars[index] {
+            '\n' => {
+                line += 1;
+                index += 1;
+            }
+            '/' if chars.get(index + 1) == Some(&'/') => {
+                while index < chars.len() && chars[index] != '\n' {
+                    index += 1;
+                }
+            }
+            '/' if chars.get(index + 1) == Some(&'*') => {
+                index += 2;
+                while index < chars.len() {
+                    if chars[index] == '*' && chars.get(index + 1) == Some(&'/') {
+                        index += 2;
+                        break;
+                    }
+                    if chars[index] == '\n' {
+                        line += 1;
+                    }
+                    index += 1;
+                }
+            }
+            '"' => {
+                let _ = read_string(&chars, &mut index, &mut line);
+            }
+            '<' => {
+                if let Some((label, next)) = parse_label_at(&chars, index) {
+                    anchors.insert(label);
+                    index = next;
+                    continue;
+                }
+                index += 1;
+            }
+            _ => index += 1,
+        }
+    }
+    anchors
+}
+
+fn is_typst_label_char(byte: char) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, '_' | '-' | ':' | '.')
+}
+
+fn parse_label_at(chars: &[char], start: usize) -> Option<(String, usize)> {
+    if chars.get(start) != Some(&'<') {
+        return None;
+    }
+    let first = *chars.get(start + 1)?;
+    if !first.is_ascii_alphabetic() && first != '_' {
+        return None;
+    }
+    let mut end = start + 2;
+    while end < chars.len() && is_typst_label_char(chars[end]) {
+        end += 1;
+    }
+    if chars.get(end) != Some(&'>') || end == start + 1 {
+        return None;
+    }
+    Some((chars[start + 1..end].iter().collect(), end + 1))
+}
+
+fn skip_space(chars: &[char], index: &mut usize, line: &mut usize) {
+    while *index < chars.len() && chars[*index].is_whitespace() {
+        if chars[*index] == '\n' {
+            *line += 1;
+        }
+        *index += 1;
+    }
+}
+
+fn peek_string(chars: &[char], start: usize) -> Option<String> {
+    if chars.get(start) != Some(&'"') {
+        return None;
+    }
+    let mut index = start + 1;
+    let mut value = String::new();
+    while index < chars.len() {
+        let character = chars[index];
+        if character == '\\' && index + 1 < chars.len() {
+            value.push(chars[index + 1]);
+            index += 2;
+            continue;
+        }
+        if character == '"' {
+            return Some(value);
+        }
+        value.push(character);
+        index += 1;
+    }
+    None
+}
+
+fn read_string(chars: &[char], index: &mut usize, line: &mut usize) -> Option<String> {
+    if chars.get(*index) != Some(&'"') {
+        return None;
+    }
+    *index += 1;
+    let mut value = String::new();
+    while *index < chars.len() {
+        let character = chars[*index];
+        if character == '\\' && *index + 1 < chars.len() {
+            if chars[*index + 1] == '\n' {
+                *line += 1;
+            }
+            value.push(chars[*index + 1]);
+            *index += 2;
+            continue;
+        }
+        if character == '"' {
+            *index += 1;
+            return Some(value);
+        }
+        if character == '\n' {
+            *line += 1;
+        }
+        value.push(character);
+        *index += 1;
+    }
+    Some(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,5 +417,27 @@ mod tests {
         assert!(validate("= Intro <intro>\nSee @intro.\n").is_empty());
         assert_eq!(validate("<a> <a>\n").len(), 1);
         assert_eq!(validate("@missing\n").len(), 1);
+    }
+    #[test]
+    fn extracts_typst_links_and_anchors() {
+        let text = "= Intro <intro>\nSee @intro and <other>.\n#link(\"https://example.com\")[site]\n#image(\"img/pic.png\")\n#include \"chapter.typ\"\n#import \"@preview/pkg:1.0\": *\n// #link(\"ignored.html\")\n#ref(<intro>)\n";
+        let extracted: Vec<(usize, String)> = links(text)
+            .into_iter()
+            .map(|link| (link.line, link.target))
+            .collect();
+        assert!(extracted.contains(&(2, "#intro".to_string())));
+        assert!(extracted.contains(&(3, "https://example.com".to_string())));
+        assert!(extracted.contains(&(4, "img/pic.png".to_string())));
+        assert!(extracted.contains(&(5, "chapter.typ".to_string())));
+        assert!(extracted.contains(&(8, "#intro".to_string())));
+        assert!(!extracted.iter().any(|(_, target)| target == "ignored.html"));
+        assert!(
+            !extracted
+                .iter()
+                .any(|(_, target)| target == "@preview/pkg:1.0")
+        );
+        let ids = anchors(text);
+        assert!(ids.contains("intro"));
+        assert!(ids.contains("other"));
     }
 }

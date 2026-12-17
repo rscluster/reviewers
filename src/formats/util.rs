@@ -15,6 +15,7 @@ pub(crate) fn strip_bom(text: &str) -> &str {
 }
 
 use super::json::Value;
+use super::links::Link;
 
 pub(crate) fn parse_structured(text: &str) -> Result<Value, String> {
     match super::json::parse_value(text, false) {
@@ -84,4 +85,108 @@ fn walk_refs(value: &Value, root: &Value, label: &str, errors: &mut Vec<String>)
         }
         _ => {}
     }
+}
+
+pub(crate) fn ref_links(text: &str) -> Vec<Link> {
+    let text = strip_bom(text);
+    let bytes = text.as_bytes();
+    let mut links = Vec::new();
+    let mut index = 0usize;
+    let mut line = 1usize;
+    while index < bytes.len() {
+        if bytes[index] == b'\n' {
+            line += 1;
+            index += 1;
+            continue;
+        }
+        if bytes[index..].starts_with(b"$ref") {
+            let previous = index.checked_sub(1).and_then(|offset| bytes.get(offset));
+            let next = bytes.get(index + 4).copied();
+            if !previous
+                .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_' || *byte == b'$')
+                && !next.is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+            {
+                let mut cursor = index + 4;
+                if matches!(bytes.get(cursor), Some(b'"' | b'\'')) {
+                    cursor += 1;
+                }
+                while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t' | b'\r') {
+                    cursor += 1;
+                }
+                if bytes.get(cursor) == Some(&b':') {
+                    cursor += 1;
+                    while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t' | b'\r') {
+                        cursor += 1;
+                    }
+                    let (target, next_index) = read_ref_target(text, cursor);
+                    if let Some(target) = target
+                        && !target.is_empty()
+                        && !target.starts_with('#')
+                    {
+                        links.push(Link { line, target });
+                    }
+                    index = next_index.max(index + 4);
+                    continue;
+                }
+            }
+        }
+        index += 1;
+    }
+    links
+}
+
+fn read_ref_target(text: &str, start: usize) -> (Option<String>, usize) {
+    let bytes = text.as_bytes();
+    let Some(&first) = bytes.get(start) else {
+        return (None, start);
+    };
+    if matches!(first, b'"' | b'\'') {
+        let quote = first;
+        let mut index = start + 1;
+        let mut value = String::new();
+        let raw_start = index;
+        let mut escaped = false;
+        while index < bytes.len() {
+            if bytes[index] == b'\\' && index + 1 < bytes.len() {
+                let raw = &text[raw_start..index];
+                if !raw.is_empty() {
+                    value.push_str(raw);
+                }
+                value.push(bytes[index + 1] as char);
+                index += 2;
+                escaped = true;
+                break;
+            }
+            if bytes[index] == quote {
+                break;
+            }
+            index += 1;
+        }
+        if escaped {
+            let mut remainder_start = index;
+            while index < bytes.len() && bytes[index] != quote {
+                if bytes[index] == b'\\' && index + 1 < bytes.len() {
+                    value.push_str(&text[remainder_start..index]);
+                    value.push(bytes[index + 1] as char);
+                    index += 2;
+                    remainder_start = index;
+                    continue;
+                }
+                index += 1;
+            }
+            value.push_str(&text[remainder_start..index]);
+        } else {
+            value.push_str(&text[raw_start..index]);
+        }
+        if bytes.get(index) == Some(&quote) {
+            index += 1;
+        }
+        return (Some(value.trim().to_string()), index);
+    }
+    let mut end = start;
+    while end < bytes.len() && !matches!(bytes[end], b'\n' | b'\r' | b' ' | b'\t' | b',' | b'}') {
+        end += 1;
+    }
+    let target = text[start..end].trim();
+    (Some(target.to_string()), end)
 }

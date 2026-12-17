@@ -10,8 +10,8 @@ El crate es una librería `std` pura:
 - No tiene dependencias externas.
 - No realiza acceso a archivos, procesos ni red.
 - Prohíbe el código inseguro con `#![forbid(unsafe_code)]`.
-- No guarda estado: quien la usa entrega un formato y un texto, y recibe una
-  lista de mensajes de error legibles.
+- No guarda estado: quien la usa entrega texto (y un formato al validar) y
+  recibe mensajes de error o resultados estructurados.
 
 ## Qué valida
 
@@ -74,8 +74,20 @@ de gramáticas.
 | `parse_format` | Convierte un nombre o alias de formato en `DocFormat` |
 | `detect_format` | Infiere un formato a partir de una ruta de archivo |
 | `validate` | Valida el texto de un documento para un formato elegido |
+| `validate_diagnostics` | Devuelve entradas `Diagnostic` con números de línea parseados |
+| `validate_instance` | Valida un documento JSON contra un subconjunto de JSON Schema |
+| `InstanceError` | Indica si falló el parseo del esquema o de la instancia |
+| `formats::links::extract` | Extrae enlaces de los formatos documentales soportados |
+| `formats::links::anchors` | Recolecta anclas del mismo archivo para un formato soportado |
+| `formats::links::supports_anchors` | Indica si un formato define anclas |
+| `formats::links::is_external` | Clasifica esquemas de URL externos |
+| `formats::links::split_anchor` | Separa un destino en ruta y ancla opcional |
+| `formats::md::Heading` | Nivel, título y slug único de un encabezado |
+| `formats::md::headings` | Construye un índice ordenado de encabezados Markdown |
 | `formats::md::slugify` | Genera un slug amigable para URL a partir de un título |
 | `formats::md::heading_slugs` | Recolecta anclas únicas de encabezados Markdown |
+| `changelog::validate` | Valida un documento Keep a Changelog y devuelve sus versiones |
+| `editorconfig::validate` | Valida un documento `.editorconfig` |
 
 ## Modelo de errores
 
@@ -109,12 +121,18 @@ reviewers/
 │   └── validate_file.rs
 ├── src/
 │   ├── lib.rs
+│   ├── changelog.rs
+│   ├── editorconfig.rs
 │   └── formats/
 │       ├── mod.rs
+│       ├── links.rs
 │       ├── util.rs
 │       ├── md/
 │       │   ├── mod.rs
 │       │   └── slug.rs
+│       ├── jsonschema/
+│       │   ├── mod.rs
+│       │   └── instance.rs
 │       └── <format>/mod.rs
 └── docs/
     ├── README.md
@@ -124,8 +142,10 @@ reviewers/
 
 `src/formats/mod.rs` contiene `DocFormat`, la coincidencia por ruta,
 `parse_format`, `detect_format` y el despacho de `validate`. Cada formato vive
-en su propio módulo bajo `src/formats/`. El módulo `md` es público para que se
-puedan usar directamente los helpers de Markdown.
+en su propio módulo bajo `src/formats/`. Los módulos `links` y `md` son
+públicos para que se puedan usar directamente sus helpers; la validación de
+instancias JSON Schema se reexporta en la raíz del crate; `changelog` y
+`editorconfig` son módulos públicos de nivel superior.
 
 ## Mapa de documentación
 

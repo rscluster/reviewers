@@ -7,6 +7,11 @@
 //! The crate performs no IO: callers read the text and pass it to [`validate`].
 #![forbid(unsafe_code)]
 
+pub mod changelog;
+pub mod editorconfig;
 pub mod formats;
 
-pub use formats::{DocFormat, detect_format, parse_format, validate};
+pub use formats::{
+    Diagnostic, DocFormat, InstanceError, detect_format, parse_format, validate,
+    validate_diagnostics, validate_instance,
+};

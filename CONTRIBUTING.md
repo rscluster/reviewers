@@ -8,14 +8,29 @@ Thanks for taking the time to improve `reviewers`.
 - No external dependencies are allowed: the crate is pure `std`, performs no IO
   or network access and uses `#![forbid(unsafe_code)]`.
 
-Run the checks from the repository root:
+Run the local validation before pushing:
+
+```bash
+bash scripts/ci.sh
+```
+
+It runs the same checks as the pull request workflows (format, Clippy, tests,
+package verification, the dependency-free check and the RustSec audit when
+`cargo-audit` is installed). The individual commands are:
 
 ```bash
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-cargo package --locked
+cargo package --locked --allow-dirty
+cargo install --locked cargo-audit
+cargo audit
 ```
+
+`cargo package --locked` is used by CI on a clean checkout.
+`cargo test --locked` also runs `tests/robustness.rs`, which exercises every
+validator and helper with adversarial and deterministic pseudo-random UTF-8
+input and asserts that none of them panic.
 
 ## Making changes
 

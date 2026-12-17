@@ -53,6 +53,12 @@ impl Value {
     }
 }
 
+use super::links::Link;
+
+pub(super) fn links(text: &str) -> Vec<Link> {
+    super::util::ref_links(text)
+}
+
 pub(super) fn validate(text: &str) -> Vec<String> {
     match parse_value(text, false) {
         Ok(_) => Vec::new(),

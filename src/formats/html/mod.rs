@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use super::links::Link;
 use super::util::line_number;
 
 const VOID: &[&str] = &[
@@ -185,6 +186,135 @@ pub(super) fn validate(text: &str) -> Vec<String> {
     errors
 }
 
+struct TagScan {
+    name: String,
+    attrs: Vec<(String, String, usize)>,
+}
+
+fn scan_tags_with_attrs(text: &str) -> Vec<TagScan> {
+    let mut tags = Vec::new();
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] != b'<' {
+            index += 1;
+            continue;
+        }
+        if text[index..].starts_with("<!--") {
+            match text[index + 4..].find("-->") {
+                Some(end) => index += 4 + end + 3,
+                None => break,
+            }
+            continue;
+        }
+        if text[index..].starts_with("<!") || text[index..].starts_with("<?") {
+            match text[index + 2..].find('>') {
+                Some(end) => index += 2 + end + 1,
+                None => break,
+            }
+            continue;
+        }
+        let start = index;
+        let closing = text[index..].starts_with("</");
+        let mut cursor = index + if closing { 2 } else { 1 };
+        let name_start = cursor;
+        if !bytes.get(cursor).is_some_and(u8::is_ascii_alphabetic) {
+            index += 1;
+            continue;
+        }
+        while cursor < bytes.len()
+            && (bytes[cursor].is_ascii_alphanumeric()
+                || matches!(bytes[cursor], b'-' | b':' | b'_'))
+        {
+            cursor += 1;
+        }
+        if cursor == name_start {
+            index += 1;
+            continue;
+        }
+        let name = text[name_start..cursor].to_ascii_lowercase();
+        let attr_start = cursor;
+        let mut quote: Option<u8> = None;
+        let mut self_closing = false;
+        let mut tag_end = None;
+        while cursor < bytes.len() {
+            let byte = bytes[cursor];
+            if let Some(open) = quote {
+                if byte == open {
+                    quote = None;
+                }
+            } else if byte == b'"' || byte == b'\'' {
+                quote = Some(byte);
+            } else if byte == b'>' {
+                let mut probe = cursor;
+                while probe > start && bytes[probe - 1].is_ascii_whitespace() {
+                    probe -= 1;
+                }
+                self_closing = probe > start && bytes[probe - 1] == b'/';
+                tag_end = Some(cursor);
+                break;
+            }
+            cursor += 1;
+        }
+        let Some(tag_end) = tag_end else {
+            break;
+        };
+        index = tag_end + 1;
+        if closing {
+            continue;
+        }
+        let attrs = parse_attributes(&text[attr_start..tag_end])
+            .into_iter()
+            .map(|(name, value, offset)| (name, value, attr_start + offset))
+            .collect();
+        tags.push(TagScan {
+            name: name.clone(),
+            attrs,
+        });
+        if !self_closing && matches!(name.as_str(), "script" | "style") {
+            let lower = text[index..].to_ascii_lowercase();
+            match lower.find(&format!("</{name}")) {
+                Some(position) => index += position,
+                None => break,
+            }
+        }
+    }
+    tags
+}
+
+pub(super) fn links(text: &str) -> Vec<Link> {
+    let mut links = Vec::new();
+    for tag in scan_tags_with_attrs(text) {
+        for (name, value, offset) in tag.attrs {
+            if matches!(name.as_str(), "href" | "src") {
+                let target = value.trim();
+                if !target.is_empty() {
+                    links.push(Link {
+                        line: line_number(text, offset),
+                        target: target.to_string(),
+                    });
+                }
+            }
+        }
+    }
+    links
+}
+
+pub(super) fn anchors(text: &str) -> HashSet<String> {
+    let mut anchors = HashSet::new();
+    for tag in scan_tags_with_attrs(text) {
+        for (name, value, _) in tag.attrs {
+            if name == "id" || (name == "name" && tag.name == "a") {
+                let anchor = value.trim();
+                if !anchor.is_empty() {
+                    anchors.insert(anchor.to_string());
+                }
+            }
+        }
+    }
+    anchors
+}
+
 fn parse_attributes(input: &str) -> Vec<(String, String, usize)> {
     let bytes = input.as_bytes();
     let mut attrs = Vec::new();
@@ -247,6 +377,27 @@ fn parse_attributes(input: &str) -> Vec<(String, String, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extracts_html_links_and_anchors() {
+        let text = "<!doctype html>\n<link rel=\"stylesheet\" href=\"style.css\">\n<script src=\"app.js\">let x = '<a href=\"fake.js\">';</script>\n<a id=\"top\" name=\"legacy\" href=\"#top\">top</a>\n<img src='img/logo.png'>\n";
+        let targets: Vec<(usize, String)> = links(text)
+            .into_iter()
+            .map(|link| (link.line, link.target))
+            .collect();
+        assert_eq!(
+            targets,
+            vec![
+                (2, "style.css".to_string()),
+                (3, "app.js".to_string()),
+                (4, "#top".to_string()),
+                (5, "img/logo.png".to_string()),
+            ]
+        );
+        let ids = anchors(text);
+        assert!(ids.contains("top"));
+        assert!(ids.contains("legacy"));
+    }
 
     #[test]
     fn validates_html() {
