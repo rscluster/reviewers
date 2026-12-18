@@ -4,7 +4,8 @@
 use reviewers::formats::links::{anchors, extract, is_external, split_anchor, supports_anchors};
 use reviewers::formats::md::{heading_slugs, headings, slugify};
 use reviewers::{
-    DocFormat, changelog, editorconfig, validate, validate_diagnostics, validate_instance,
+    CommentSyntax, DocFormat, changelog, count, editorconfig, validate, validate_diagnostics,
+    validate_instance,
 };
 
 const ALPHABET: &[char] = &[
@@ -45,6 +46,19 @@ fn exercise(text: &str) {
     let _ = slugify(text);
     let _ = split_anchor(text);
     let _ = is_external(text);
+    let syntaxes = [
+        CommentSyntax::NONE,
+        CommentSyntax::lines(&["//"]),
+        CommentSyntax::lines(&["#"]),
+        CommentSyntax::new(&["//"], Some(("/*", "*/"))),
+        CommentSyntax::new(&["--"], Some(("--[[", "]]"))),
+        CommentSyntax::block("<!--", "-->"),
+        CommentSyntax::new(&["//"], Some(("/*", "*/"))).nested(),
+    ];
+    for syntax in syntaxes {
+        let counts = count(text, syntax);
+        assert_eq!(counts.total(), text.lines().count() as u64);
+    }
 }
 
 #[test]

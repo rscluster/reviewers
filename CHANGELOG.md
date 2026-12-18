@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.2] - 2026-12-18
+
+### Added
+
+- Generic code and comment line counting under `counts`: `count(text, syntax)`
+  returns `Counts` (`code`, `comments`, `blank`) for caller-provided comment
+  tokens described by `CommentSyntax` (line tokens, optional block pair and
+  nesting). Strings delimited by `'`, `"` or backtick are skipped, and the
+  helper performs no IO and carries no language list. Common syntax presets are
+  exposed as `CommentSyntax::{C_STYLE, C_NESTED, SLASH, HASH, DASH, HTML, PHP,
+  LUA, HASKELL, CMAKE}`.
+- Semantic Versioning parsing under `semver`: `parse`, `is_valid`, `Version`
+  and `Version::compare` implement SemVer 2.0.0 validation and precedence with
+  an optional leading `v`.
+- Markdown table of contents helpers `formats::md::toc` and `render_toc`.
+- Changelog section extraction with `changelog::notes(text, version)`.
+- EditorConfig glob matching with `editorconfig::matches` and
+  `editorconfig::glob_matches` (`*`, `**`, `?`, character classes and brace
+  alternatives).
+
 ## [0.1.1] - 2026-12-17
 
 ### Added

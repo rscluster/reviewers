@@ -27,16 +27,23 @@ errors.
 - Link extraction and classification helpers for Markdown, HTML, CSS, SVG, XML,
   reStructuredText, AsciiDoc, Org, TeX, Typst, BibTeX, Protocol Buffers,
   JSON/YAML `$ref` documents and iCalendar under `reviewers::formats::links`,
-  plus `supports_anchors` and Markdown outline helpers (`Heading`, `headings`,
-  `slugify`, `heading_slugs`).
+  plus `supports_anchors` and Markdown outline/TOC helpers (`Heading`,
+  `headings`, `slugify`, `heading_slugs`, `toc`, `render_toc`).
 - JSON Schema instance validation with `validate_instance`, accepting JSON or
   YAML schemas and returning path-prefixed errors for a JSON document.
-- Keep a Changelog validation under `reviewers::changelog`, returning parsed
-  versions and errors from pure text input.
+- Generic code and comment line counting (`counts::count`, `Counts`,
+  `CommentSyntax`) using caller-provided comment tokens, with no IO or language
+  list, plus presets such as `C_STYLE`, `C_NESTED`, `HASH`, `DASH`, `HTML`,
+  `PHP`, `LUA`, `HASKELL` and `CMAKE`.
+- Semantic Versioning parsing and precedence under `reviewers::semver`
+  (`parse`, `is_valid`, `Version::compare`).
+- Keep a Changelog validation and section extraction under
+  `reviewers::changelog` (`validate`, `notes`), returning parsed versions and
+  errors from pure text input.
 - Structured validation diagnostics (`Diagnostic`, `validate_diagnostics`) with
   parsed line numbers alongside the existing string messages.
-- EditorConfig semantic validation under `reviewers::editorconfig`, returning
-  section counts and errors.
+- EditorConfig semantic validation and glob matching under
+  `reviewers::editorconfig` (`validate`, `matches`, `glob_matches`).
 - In-memory, side-effect-free inspection of text.
 - Complete bilingual documentation in English and Spanish.
 
@@ -50,7 +57,7 @@ Or add it to `Cargo.toml` manually:
 
 ```toml
 [dependencies]
-reviewers = "0.1.1"
+reviewers = "0.1.2"
 ```
 
 ## Quick start
@@ -131,6 +138,20 @@ use reviewers::editorconfig;
 let report = editorconfig::validate("root = true\n\n[*]\nindent_style = space\n");
 assert!(report.is_valid());
 assert_eq!(report.sections, 1);
+```
+
+Count code, comment and blank lines with caller-provided comment tokens:
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+let counts = count(
+    "// c\nlet x = 1; // trailing\n\n",
+    CommentSyntax::new(&["//"], Some(("/*", "*/"))),
+);
+assert_eq!(counts.code, 1);
+assert_eq!(counts.comments, 1);
+assert_eq!(counts.blank, 1);
 ```
 
 Link extraction helpers are pure functions under `reviewers::formats::links`:

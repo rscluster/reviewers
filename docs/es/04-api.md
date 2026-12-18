@@ -1,16 +1,20 @@
 # Referencia de la API
 
-La raíz del crate exporta los módulos `changelog`, `editorconfig` y `formats`
-y reexporta los elementos más usados:
+La raíz del crate exporta los módulos `changelog`, `counts`, `editorconfig`,
+`formats` y `semver` y reexporta los elementos más usados:
 
 ```rust
 pub mod changelog;
+pub mod counts;
 pub mod editorconfig;
 pub mod formats;
+pub mod semver;
+pub use counts::{CommentSyntax, Counts, count};
 pub use formats::{
     Diagnostic, DocFormat, InstanceError, detect_format, parse_format, validate,
     validate_diagnostics, validate_instance,
 };
+pub use semver::Version;
 ```
 
 ## Elementos públicos
@@ -40,11 +44,23 @@ pub use formats::{
 | `formats::md::slugify` | `fn(&str) -> String` | Construye un slug de encabezado |
 | `formats::md::headings` | `fn(&str) -> Vec<Heading>` | Índice ordenado de encabezados Markdown |
 | `formats::md::heading_slugs` | `fn(&str) -> HashSet<String>` | Anclas únicas de encabezados |
+| `formats::md::toc` | `fn(&str) -> String` | Renderiza un índice Markdown |
+| `formats::md::render_toc` | `fn(&[Heading]) -> String` | Renderiza un índice desde encabezados |
 | `changelog::validate` | `fn(&str) -> Report` | Validación de Keep a Changelog |
+| `changelog::notes` | `fn(&str, &str) -> Option<String>` | Extrae el cuerpo de una versión |
 | `changelog::Version` | struct | `version` parseada y `date` opcional |
 | `changelog::Report` | struct | `versions` y `errors` |
 | `editorconfig::validate` | `fn(&str) -> Report` | Validación de EditorConfig |
+| `editorconfig::matches` | `fn(&str, &str) -> bool` | Compara un glob de sección con una ruta |
+| `editorconfig::glob_matches` | `fn(&str, &str) -> bool` | Compara un glob EditorConfig crudo |
 | `editorconfig::Report` | struct | `sections` y `errors` |
+| `semver::parse` | `fn(&str) -> Option<Version>` | Parsea SemVer 2.0.0 (`v` inicial opcional) |
+| `semver::is_valid` | `fn(&str) -> bool` | Valida una versión semántica |
+| `semver::Version` | struct | Versión con `major`, `minor`, `patch`, `pre` y `build` |
+| `count` | `fn(&str, CommentSyntax) -> Counts` | Clasifica líneas de código, comentario y vacías |
+| `Counts` | struct | Conteos de líneas `code`, `comments` y `blank` |
+| `CommentSyntax` | struct | Tokens de línea, par de bloque opcional y anidamiento |
+| `CommentSyntax` presets | constantes asociadas | `NONE`, `C_STYLE`, `C_NESTED`, `SLASH`, `HASH`, `DASH`, `HTML`, `PHP`, `LUA`, `HASKELL`, `CMAKE` |
 
 ## DocFormat
 
@@ -509,6 +525,69 @@ Los comentarios empiezan con `#` o `;`. Los errores llevan prefijo `line N:`
 cuando corresponde. La función devuelve la cantidad de secciones y la lista de
 errores en un `Report`.
 
+## counts
+
+```rust
+pub mod counts {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Counts {
+        pub code: usize,
+        pub comments: usize,
+        pub blank: usize,
+    }
+
+    impl Counts {
+        pub fn total(&self) -> usize;
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    pub struct CommentSyntax<'a> {
+        pub line: &'a [&'a str],
+        pub block: Option<(&'a str, &'a str)>,
+        pub nested: bool,
+    }
+
+    impl<'a> CommentSyntax<'a> {
+        pub const NONE: Self;
+        pub const fn new(
+            line: &'a [&'a str],
+            block: Option<(&'a str, &'a str)>,
+        ) -> Self;
+        pub const fn lines(line: &'a [&'a str]) -> Self;
+        pub const fn block(open: &'a str, close: &'a str) -> Self;
+        pub const fn nested(self) -> Self;
+    }
+
+    pub fn count(text: &str, syntax: CommentSyntax) -> Counts;
+}
+```
+
+`counts::count` clasifica cada línea de `text` como código, comentario o vacía
+sin realizar IO. Quien llama entrega los tokens de comentario mediante
+`CommentSyntax`: comentarios de línea (`//`, `#`, `--`, ...), un par de bloque
+opcional (`/* */`, `<!-- -->`, ...) y si los bloques se anidan. Los literales de
+cadena con comilla simple, doble y backtick se omiten para que los marcadores de
+comentario dentro de ellos se ignoren.
+
+Una línea es `comments` cuando contiene solo espacios y texto de comentario,
+incluidas las líneas vacías dentro de un bloque de comentario. Una línea con
+código antes o después de un marcador de comentario es `code`. Una línea con
+solo espacios fuera de comentarios es `blank`. `Counts::total()` devuelve
+`code + comments + blank`.
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+let counts = count(
+    "/* head */\nlet x = \"// not a comment\"; // trailing\n\n",
+    CommentSyntax::new(&["//"], Some(("/*", "*/"))),
+);
+assert_eq!(counts.code, 1);
+assert_eq!(counts.comments, 1);
+assert_eq!(counts.blank, 1);
+assert_eq!(counts.total(), 3);
+```
+
 ## Alcance y garantías de validación
 
 - Por diseño, `validate` nunca entra en pánico con cualquier `&str` de
@@ -521,6 +600,7 @@ errores en un `Report`.
   completa del lenguaje. Consultá la
   [referencia de formatos](05-formatos.md) para ver la cobertura y los límites
   de cada validador.
-- `validate_instance`, `validate_diagnostics`, `changelog::validate` y
-  `editorconfig::validate` siguen las mismas convenciones puras y sin pánicos,
-  y no realizan IO.
+- `count` sigue las mismas convenciones puras y sin pánicos, y no realiza IO.
+- `validate_instance`, `validate_diagnostics`, `changelog::validate`,
+  `editorconfig::validate` y `counts::count` siguen las mismas convenciones
+  puras y sin pánicos, y no realizan IO.

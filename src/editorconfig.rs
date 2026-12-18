@@ -98,9 +98,209 @@ fn validate_property(key: &str, value: &str) -> Option<String> {
     }
 }
 
+/// Matches an EditorConfig section glob against a relative path.
+///
+/// Patterns containing a slash are matched against the whole path; patterns
+/// without a slash are matched against the file name at any depth. Supported
+/// wildcards are `*`, `**`, `?`, character classes (`[abc]`, `[!abc]`) and
+/// brace alternatives (`{a,b}`).
+pub fn matches(pattern: &str, path: &str) -> bool {
+    let pattern = pattern.trim();
+    if pattern.is_empty() {
+        return false;
+    }
+    let path = path.replace('\\', "/");
+    let path = path.trim_start_matches("./").trim_start_matches('/');
+    if pattern.contains('/') {
+        return glob_matches(pattern.trim_start_matches('/'), path);
+    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    glob_matches(pattern, name)
+}
+
+/// Matches a single EditorConfig glob against a path without basename logic.
+pub fn glob_matches(pattern: &str, path: &str) -> bool {
+    expand_braces(pattern)
+        .iter()
+        .any(|expanded| glob(expanded, path))
+}
+
+fn expand_braces(pattern: &str) -> Vec<String> {
+    let Some(open) = pattern.find('{') else {
+        return vec![pattern.to_string()];
+    };
+    let mut depth = 0usize;
+    let mut close = None;
+    for (offset, character) in pattern[open..].char_indices() {
+        match character {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(open + offset);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(close) = close else {
+        return vec![pattern.to_string()];
+    };
+    let inner = &pattern[open + 1..close];
+    let parts = split_braces(inner);
+    if parts.len() <= 1 {
+        return vec![pattern.to_string()];
+    }
+    let prefix = &pattern[..open];
+    let suffix = &pattern[close + 1..];
+    let mut expanded = Vec::new();
+    for part in parts {
+        let combined = format!("{prefix}{part}{suffix}");
+        expanded.extend(expand_braces(&combined));
+    }
+    expanded
+}
+
+fn split_braces(inner: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (index, character) in inner.char_indices() {
+        match character {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(&inner[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&inner[start..]);
+    parts
+}
+
+fn glob(pattern: &str, path: &str) -> bool {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let path: Vec<char> = path.chars().collect();
+    match_glob(&pattern, &path)
+}
+
+fn match_glob(pattern: &[char], path: &[char]) -> bool {
+    let Some(&head) = pattern.first() else {
+        return path.is_empty();
+    };
+    match head {
+        '*' => {
+            let mut stars = 1;
+            while pattern.get(stars) == Some(&'*') {
+                stars += 1;
+            }
+            let rest = &pattern[stars..];
+            if rest.first() == Some(&'/') {
+                let rest = &rest[1..];
+                if match_glob(rest, path) {
+                    return true;
+                }
+                for (index, character) in path.iter().enumerate() {
+                    if *character == '/' && match_glob(rest, &path[index + 1..]) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            let crosses_slash = stars > 1;
+            if match_glob(rest, path) {
+                return true;
+            }
+            for (index, character) in path.iter().enumerate() {
+                if !crosses_slash && *character == '/' {
+                    break;
+                }
+                if match_glob(rest, &path[index + 1..]) {
+                    return true;
+                }
+            }
+            false
+        }
+        '?' => !path.is_empty() && path[0] != '/' && match_glob(&pattern[1..], &path[1..]),
+        '[' => match_class(pattern, path),
+        '\\' => {
+            if pattern.len() <= 1 {
+                return path.first() == Some(&'\\') && match_glob(&[], &path[1..]);
+            }
+            !path.is_empty() && path[0] == pattern[1] && match_glob(&pattern[2..], &path[1..])
+        }
+        literal => !path.is_empty() && path[0] == literal && match_glob(&pattern[1..], &path[1..]),
+    }
+}
+
+fn match_class(pattern: &[char], path: &[char]) -> bool {
+    if path.is_empty() || path[0] == '/' {
+        return false;
+    }
+    let Some(&'[') = pattern.first() else {
+        return false;
+    };
+    let mut index = 1;
+    let negate = matches!(pattern.get(index), Some('!') | Some('^'));
+    if negate {
+        index += 1;
+    }
+    let mut matched = false;
+    let mut first = true;
+    let mut closed = false;
+    let target = path[0];
+    while index < pattern.len() {
+        let character = pattern[index];
+        if character == ']' && !first {
+            closed = true;
+            index += 1;
+            break;
+        }
+        first = false;
+        if index + 2 < pattern.len() && pattern[index + 1] == '-' && pattern[index + 2] != ']' {
+            let start = character;
+            let end = pattern[index + 2];
+            if start <= target && target <= end {
+                matched = true;
+            }
+            index += 3;
+        } else {
+            if character == target {
+                matched = true;
+            }
+            index += 1;
+        }
+    }
+    if !closed {
+        return target == '[' && match_glob(&pattern[1..], &path[1..]);
+    }
+    matched != negate && match_glob(&pattern[index..], &path[1..])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn matches_editorconfig_globs() {
+        assert!(matches("*.rs", "src/main.rs"));
+        assert!(matches("src/*.rs", "src/main.rs"));
+        assert!(!matches("src/*.rs", "src/nested/main.rs"));
+        assert!(matches("**/*.rs", "src/nested/main.rs"));
+        assert!(matches("**/*.rs", "main.rs"));
+        assert!(matches("src/**/mod.rs", "src/mod.rs"));
+        assert!(matches("src/**/mod.rs", "src/a/b/mod.rs"));
+        assert!(matches("?.txt", "a.txt"));
+        assert!(matches("[a-c].txt", "b.txt"));
+        assert!(!matches("[!a-c].txt", "b.txt"));
+        assert!(matches("*.{rs,py}", "main.py"));
+        assert!(matches("{Makefile,*.mk}", "Makefile"));
+        assert!(matches("a/**", "a/b/c"));
+        assert!(!matches("*.rs", "main.py"));
+    }
 
     #[test]
     fn accepts_valid_editorconfig() {

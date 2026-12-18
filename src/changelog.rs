@@ -159,6 +159,75 @@ fn valid_date(date: &str) -> bool {
     (1..=12).contains(&month) && (1..=31).contains(&day) && year >= 1970
 }
 
+/// Extracts the Markdown body of the section for `version`.
+///
+/// Headings are matched case-insensitively and an optional leading `v` is
+/// ignored. Headings inside fenced code blocks are not treated as section
+/// boundaries. The returned body has surrounding blank lines removed.
+pub fn notes(text: &str, version: &str) -> Option<String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut fence: Option<(char, usize)> = None;
+    let mut active = false;
+    let mut body: Vec<&str> = Vec::new();
+    for raw in text.lines() {
+        let trimmed = raw.trim_start();
+        if let Some((character, count)) = fence_marker(trimmed) {
+            match fence {
+                None => fence = Some((character, count)),
+                Some((open_character, open_count))
+                    if character == open_character && count >= open_count =>
+                {
+                    fence = None;
+                }
+                Some(_) => {}
+            }
+            if active {
+                body.push(raw);
+            }
+            continue;
+        }
+        if fence.is_none() {
+            if let Some(rest) = raw.trim_end().strip_prefix("## ") {
+                let (found, _) = parse_version_heading(rest);
+                if active {
+                    break;
+                }
+                if !found.is_empty() && same_version(&found, version) {
+                    active = true;
+                    continue;
+                }
+            }
+            if active && raw.trim_end().starts_with("# ") {
+                break;
+            }
+        }
+        if active {
+            body.push(raw);
+        }
+    }
+    if !active {
+        return None;
+    }
+    let Some(start) = body.iter().position(|line| !line.trim().is_empty()) else {
+        return Some(String::new());
+    };
+    let end = body
+        .iter()
+        .rposition(|line| !line.trim().is_empty())
+        .map(|index| index + 1)
+        .unwrap_or(start + 1);
+    Some(body[start..end].join("\n"))
+}
+
+fn same_version(found: &str, target: &str) -> bool {
+    let found = found.trim();
+    let target = target.trim().trim_start_matches('[').trim_end_matches(']');
+    found.eq_ignore_ascii_case(target)
+        || found
+            .trim_start_matches('v')
+            .eq_ignore_ascii_case(target.trim_start_matches('v'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,5 +292,23 @@ mod tests {
         assert!(report.errors.is_empty());
         assert_eq!(report.versions.len(), 1);
         assert_eq!(report.versions[0].version, "1.0.0");
+    }
+
+    #[test]
+    fn extracts_notes_for_a_version() {
+        let text = "# Changelog\n\n## [1.1.0] - 2026-12-18\n\n### Added\n\n- new\n\n```markdown\n## [9.9.9] - fake\n```\n\n### Fixed\n\n- bug\n\n## [1.0.0] - 2026-12-10\n\n- old\n";
+        assert_eq!(
+            notes(text, "v1.1.0").as_deref(),
+            Some("### Added\n\n- new\n\n```markdown\n## [9.9.9] - fake\n```\n\n### Fixed\n\n- bug")
+        );
+        assert_eq!(notes(text, "1.0.0").as_deref(), Some("- old"));
+        assert_eq!(notes(text, "2.0.0"), None);
+    }
+
+    #[test]
+    fn extracts_unreleased_notes_case_insensitively() {
+        let text =
+            "# Changelog\n\n## [Unreleased]\n\n- pending\n\n## [1.0.0] - 2026-12-10\n\n- done\n";
+        assert_eq!(notes(text, "unreleased").as_deref(), Some("- pending"));
     }
 }

@@ -417,6 +417,69 @@ y valores conocidos para `indent_style`, `end_of_line`, `charset`,
 `trim_trailing_whitespace`, `insert_final_newline`, `indent_size`,
 `max_line_length` y `tab_width`.
 
+## Contar líneas de código y comentarios
+
+`counts::count` clasifica cada línea como código, comentario o vacía usando
+tokens de comentario provistos por quien llama:
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+fn main() {
+    let source = "# nota\nfn main() {\n    let s = \"# no es comentario\";\n}\n";
+    let counts = count(source, CommentSyntax::lines(&["#"]));
+    assert_eq!(counts.code, 3);
+    assert_eq!(counts.comments, 1);
+    assert_eq!(counts.blank, 0);
+}
+```
+
+Para lenguajes con comentarios de bloque, pasá el par y encadená `.nested()`
+cuando los bloques se anidan:
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+fn main() {
+    let syntax = CommentSyntax::new(&["//"], Some(("/*", "*/"))).nested();
+    let counts = count("/* outer /* inner */ */\nlet x = 1;\n", syntax);
+    assert_eq!(counts.comments, 1);
+    assert_eq!(counts.code, 1);
+}
+```
+
+El helper no conoce nombres de lenguajes, extensiones ni archivos; detectá el
+lenguaje y elegí sus tokens en la aplicación. Las cadenas delimitadas por `'`,
+`"` o backtick se omiten antes de buscar marcadores de comentario.
+
+## Índice, notas de changelog y semver
+
+```rust
+use reviewers::formats::md::{headings, render_toc, toc};
+use reviewers::changelog;
+use reviewers::semver;
+
+assert_eq!(toc("# Title\n## Part\n"), "- [Title](#title)\n  - [Part](#part)");
+let outline = headings("# Title\n## Part\n");
+assert_eq!(render_toc(&outline), "- [Title](#title)\n  - [Part](#part)");
+
+let log = "# Changelog\n\n## [1.0.0] - 2026-12-10\n\n### Added\n\n- thing\n";
+assert_eq!(changelog::notes(log, "1.0.0").as_deref(), Some("### Added\n\n- thing"));
+
+let version = semver::parse("v1.2.3-rc.1+build").expect("semver");
+assert_eq!(version.to_string(), "1.2.3-rc.1+build");
+assert!(semver::is_valid("1.2.3"));
+```
+
+Los globs de sección de EditorConfig se pueden comparar sin leer archivos:
+
+```rust
+use reviewers::editorconfig;
+
+assert!(editorconfig::matches("**/*.rs", "src/main.rs"));
+assert!(editorconfig::glob_matches("*.{rs,py}", "main.py"));
+```
+
 ## Ejemplos ejecutables
 
 El repositorio incluye dos ejemplos:

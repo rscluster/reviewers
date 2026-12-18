@@ -23,7 +23,7 @@ Or edit `Cargo.toml` directly:
 
 ```toml
 [dependencies]
-reviewers = "0.1.1"
+reviewers = "0.1.2"
 ```
 
 The crate exposes a library only; there is no binary target and no feature

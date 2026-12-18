@@ -32,6 +32,16 @@ are useful during authoring and review: duplicate keys and fields, unbalanced
 delimiters, missing required sections, unresolved local references, malformed
 hunks, invalid subtitle timings and similar document-level defects.
 
+## Line classification
+
+`counts::count(text, syntax)` is a pure text helper that classifies every line
+as code, comment or blank. The caller supplies the comment tokens through
+`CommentSyntax` (line comments, an optional block pair and nesting); the crate
+ships no language list and performs no IO. String literals delimited by `'`,
+`"` or backtick are skipped so comment markers inside strings are ignored.
+Common syntaxes are available as presets on `CommentSyntax` (`C_STYLE`,
+`C_NESTED`, `SLASH`, `HASH`, `DASH`, `HTML`, `PHP`, `LUA`, `HASKELL`, `CMAKE`).
+
 ## Design principles
 
 - **Pure functions over text.** Nothing is read from disk; the caller owns IO.
@@ -75,6 +85,9 @@ hunks, invalid subtitle timings and similar document-level defects.
 | `validate_diagnostics` | Returns `Diagnostic` entries with parsed line numbers |
 | `validate_instance` | Validates a JSON document against a JSON Schema subset |
 | `InstanceError` | Reports whether a schema or instance failed to parse |
+| `counts::count` | Classifies lines as code, comment or blank |
+| `Counts` | Code, comment and blank line counts |
+| `CommentSyntax` | Line and block comment tokens for `count` |
 | `formats::links::extract` | Extracts links from supported document formats |
 | `formats::links::anchors` | Collects same-file anchors for a supported format |
 | `formats::links::supports_anchors` | Reports whether a format defines anchors |
@@ -84,8 +97,10 @@ hunks, invalid subtitle timings and similar document-level defects.
 | `formats::md::headings` | Builds an ordered Markdown heading outline |
 | `formats::md::slugify` | Builds a URL-friendly slug from a heading title |
 | `formats::md::heading_slugs` | Collects unique heading anchors from Markdown |
-| `changelog::validate` | Validates a Keep a Changelog document and returns its versions |
-| `editorconfig::validate` | Validates an `.editorconfig` document |
+| `formats::md::toc` / `render_toc` | Renders a Markdown table of contents |
+| `changelog::validate` / `notes` | Validates a changelog or extracts a version section |
+| `editorconfig::validate` / `matches` | Validates `.editorconfig` files and matches globs |
+| `semver::parse` / `is_valid` / `Version` | Parses and compares SemVer 2.0.0 versions |
 
 ## Error model
 
@@ -118,6 +133,7 @@ reviewers/
 │   ├── lib.rs
 │   ├── changelog.rs
 │   ├── editorconfig.rs
+│   ├── semver.rs
 │   └── formats/
 │       ├── mod.rs
 │       ├── links.rs
@@ -139,7 +155,7 @@ reviewers/
 `detect_format` and the `validate` dispatch. Each format lives in its own
 module under `src/formats/`. The `links` and `md` modules are public so callers
 can use link extraction and Markdown helpers directly; JSON Schema instance
-validation is re-exported at the crate root; `changelog` and `editorconfig`
+validation is re-exported at the crate root; `changelog`, `editorconfig` and `semver`
 are public top-level modules.
 
 ## Documentation map
