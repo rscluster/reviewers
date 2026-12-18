@@ -29,6 +29,9 @@ errors.
   JSON/YAML `$ref` documents and iCalendar under `reviewers::formats::links`,
   plus `supports_anchors` and Markdown outline/TOC helpers (`Heading`,
   `headings`, `slugify`, `heading_slugs`, `toc`, `render_toc`).
+- JavaScript/TypeScript relative import extraction and resolution under
+  `reviewers::imports` (`Import`, `ImportKind`, `is_supported`, `extract`,
+  `is_relative`, `is_external`, `resolve`), with no filesystem access.
 - JSON Schema instance validation with `validate_instance`, accepting JSON or
   YAML schemas and returning path-prefixed errors for a JSON document.
 - Generic code and comment line counting (`counts::count`, `Counts`,

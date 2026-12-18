@@ -336,6 +336,39 @@ formatos sin soporte de archivos que simplemente no tienen anclas.
 `split_anchor(target)` devuelve `(path, Option<anchor>)`, quitando las cadenas
 de consulta de ambas partes.
 
+## Helpers de imports
+
+Los helpers puros de imports JavaScript/TypeScript se exportan desde
+`reviewers::imports`:
+
+```rust
+use std::path::Path;
+use reviewers::imports::{extract, is_external, resolve};
+
+fn main() {
+    let source = "import a from \"./a\";\nexport * from \"../b\";\nconst c = require(\"pkg\");";
+    let imports = extract(source);
+    assert_eq!(imports.len(), 3);
+    assert_eq!(imports[0].specifier, "./a");
+    assert_eq!(imports[0].line, 1);
+    assert!(is_external(&imports[2].specifier));
+
+    let resolved = resolve(Path::new("/project/src/index.ts"), "./a", |path| {
+        path == Path::new("/project/src/a.ts")
+    });
+    assert_eq!(resolved.as_deref(), Some(Path::new("/project/src/a.ts")));
+}
+```
+
+`extract(source)` devuelve `Import { line, specifier, kind }` en orden de
+aparición. Reconoce `import`, `export ... from`, `require()` e `import()`
+dinámico; ignora comentarios, contenido de strings/regex, accesos miembro y
+template literals con `${...}`. `is_supported(path)` acepta `.js`, `.jsx`,
+`.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts` y `.cts`; `is_relative` e `is_external`
+clasifican especificadores; `resolve(from_file, specifier, exists)` prueba
+rutas exactas, `SOURCE_EXTENSIONS`, reemplazos TypeScript para extensiones
+JavaScript y fallbacks `index.*` sin tocar el sistema de archivos.
+
 ## Helpers de Markdown
 
 Los helpers de índice Markdown se exportan desde `reviewers::formats::md`:

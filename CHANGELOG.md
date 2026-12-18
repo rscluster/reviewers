@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- JavaScript and TypeScript import helpers under `imports`: `extract` returns
+  `Import` entries (`line`, `specifier`, `kind`) for static imports, re-exports,
+  `require()` and dynamic `import()`, skipping comments, strings and member
+  accesses; `is_supported`, `is_relative`, `is_external` and `resolve` classify
+  specifiers and resolve relative/absolute paths through a caller-supplied
+  existence closure without filesystem access.
 - Generic code and comment line counting under `counts`: `count(text, syntax)`
   returns `Counts` (`code`, `comments`, `blank`) for caller-provided comment
   tokens described by `CommentSyntax` (line tokens, optional block pair and

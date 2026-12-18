@@ -94,6 +94,8 @@ de gramáticas.
 | `formats::links::supports_anchors` | Indica si un formato define anclas |
 | `formats::links::is_external` | Clasifica esquemas de URL externos |
 | `formats::links::split_anchor` | Separa un destino en ruta y ancla opcional |
+| `imports::extract` / `resolve` | Extrae imports JS/TS y resuelve rutas relativas |
+| `Import` / `ImportKind` | Ubicación, especificador y tipo de import |
 | `formats::md::Heading` | Nivel, título y slug único de un encabezado |
 | `formats::md::headings` | Construye un índice ordenado de encabezados Markdown |
 | `formats::md::slugify` | Genera un slug amigable para URL a partir de un título |
@@ -137,6 +139,7 @@ reviewers/
 │   ├── lib.rs
 │   ├── changelog.rs
 │   ├── editorconfig.rs
+│   ├── imports.rs
 │   ├── semver.rs
 │   └── formats/
 │       ├── mod.rs
@@ -160,7 +163,7 @@ reviewers/
 en su propio módulo bajo `src/formats/`. Los módulos `links` y `md` son
 públicos para que se puedan usar directamente sus helpers; la validación de
 instancias JSON Schema se reexporta en la raíz del crate; `changelog`,
-`editorconfig` y `semver` son módulos públicos de nivel superior.
+`editorconfig`, `imports` y `semver` son módulos públicos de nivel superior.
 
 ## Mapa de documentación
 
