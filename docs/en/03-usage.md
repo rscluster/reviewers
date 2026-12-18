@@ -407,6 +407,69 @@ It returns a `Report` with `sections` and line-prefixed `errors` (and
 for `indent_style`, `end_of_line`, `charset`, `trim_trailing_whitespace`,
 `insert_final_newline`, `indent_size`, `max_line_length` and `tab_width`.
 
+## Counting code and comment lines
+
+`counts::count` classifies each line as code, comment or blank using comment
+tokens supplied by the caller:
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+fn main() {
+    let source = "# note\nfn main() {\n    let s = \"# not a comment\";\n}\n";
+    let counts = count(source, CommentSyntax::lines(&["#"]));
+    assert_eq!(counts.code, 3);
+    assert_eq!(counts.comments, 1);
+    assert_eq!(counts.blank, 0);
+}
+```
+
+For languages with block comments, pass the pair and chain `.nested()` when
+blocks nest:
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+fn main() {
+    let syntax = CommentSyntax::new(&["//"], Some(("/*", "*/"))).nested();
+    let counts = count("/* outer /* inner */ */\nlet x = 1;\n", syntax);
+    assert_eq!(counts.comments, 1);
+    assert_eq!(counts.code, 1);
+}
+```
+
+The helper does not know language names, extensions or files; detect the
+language and pick its tokens in the application. Strings delimited by `'`, `"`
+or backtick are skipped before looking for comment markers.
+
+## Table of contents, changelog notes and semver
+
+```rust
+use reviewers::formats::md::{headings, render_toc, toc};
+use reviewers::changelog;
+use reviewers::semver;
+
+assert_eq!(toc("# Title\n## Part\n"), "- [Title](#title)\n  - [Part](#part)");
+let outline = headings("# Title\n## Part\n");
+assert_eq!(render_toc(&outline), "- [Title](#title)\n  - [Part](#part)");
+
+let log = "# Changelog\n\n## [1.0.0] - 2026-12-10\n\n### Added\n\n- thing\n";
+assert_eq!(changelog::notes(log, "1.0.0").as_deref(), Some("### Added\n\n- thing"));
+
+let version = semver::parse("v1.2.3-rc.1+build").expect("semver");
+assert_eq!(version.to_string(), "1.2.3-rc.1+build");
+assert!(semver::is_valid("1.2.3"));
+```
+
+EditorConfig section globs can be matched without reading files:
+
+```rust
+use reviewers::editorconfig;
+
+assert!(editorconfig::matches("**/*.rs", "src/main.rs"));
+assert!(editorconfig::glob_matches("*.{rs,py}", "main.py"));
+```
+
 ## Runnable examples
 
 The repository includes two examples:
