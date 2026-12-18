@@ -47,6 +47,12 @@ errors.
   parsed line numbers alongside the existing string messages.
 - EditorConfig semantic validation and glob matching under
   `reviewers::editorconfig` (`validate`, `matches`, `glob_matches`).
+- File-oriented plain-text hygiene checks under `reviewers::hygiene`
+  (`check`, `check_file`, `check_files`, `Options`, `Report`, `FileReport`,
+  `Summary`, `Issue`, `IssueKind`, `DEFAULT_MAX_LINE_LENGTH`) for BOM, CRLF,
+  trailing whitespace, missing final newline and long lines.
+- Dotenv key extraction under `reviewers::formats::env` (`entries`, `Entry`,
+  `keys`) without exposing values.
 - In-memory, side-effect-free inspection of text.
 - Complete bilingual documentation in English and Spanish.
 
@@ -174,6 +180,30 @@ assert_eq!(
     extract(DocFormat::Rst, "See `home <index.html>`_.")[0].target,
     "index.html"
 );
+```
+
+Check text hygiene per document or as a file batch, and extract dotenv keys:
+
+```rust
+use reviewers::formats::env::keys;
+use reviewers::hygiene;
+
+let options = hygiene::Options {
+    max_line_length: Some(hygiene::DEFAULT_MAX_LINE_LENGTH),
+    ..hygiene::Options::default()
+};
+let single = hygiene::check_file("notes.md", "trailing \r\nline\n", options);
+assert!(!single.is_valid());
+
+let summary = hygiene::check_files(
+    [("a.txt", "clean\n"), ("b.txt", "trailing \n")],
+    options,
+);
+assert_eq!(summary.files, 2);
+assert_eq!(summary.invalid_files(), 1);
+assert_eq!(summary.issue_count(), 1);
+
+assert_eq!(keys("A=1\nexport B=2\n# C=3\n"), vec!["A", "B"]);
 ```
 
 ## Supported formats

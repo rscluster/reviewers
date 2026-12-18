@@ -8,7 +8,7 @@ mod css;
 mod csv;
 mod diff;
 mod dockerfile;
-mod env;
+pub mod env;
 mod graphql;
 mod hcl;
 mod html;

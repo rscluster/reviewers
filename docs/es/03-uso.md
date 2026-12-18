@@ -450,6 +450,54 @@ y valores conocidos para `indent_style`, `end_of_line`, `charset`,
 `trim_trailing_whitespace`, `insert_final_newline`, `indent_size`,
 `max_line_length` y `tab_width`.
 
+## Higiene de archivos y claves dotenv
+
+`hygiene::check` inspecciona texto plano buscando BOM, finales de línea CRLF,
+espacios o tabulaciones finales, falta de salto de línea final y líneas largas.
+`check_file` y `check_files` asocian el resultado a rutas de archivo para
+chequeos orientados a archivos sin realizar IO:
+
+```rust
+use reviewers::hygiene;
+
+fn main() {
+    let options = hygiene::Options {
+        max_line_length: Some(hygiene::DEFAULT_MAX_LINE_LENGTH),
+        ..hygiene::Options::default()
+    };
+    let report = hygiene::check_file("notes.txt", "trailing \r\nline", options);
+    assert!(!report.is_valid());
+    assert_eq!(report.path, "notes.txt");
+    assert!(report.issues.iter().any(|issue| issue.kind == hygiene::IssueKind::Crlf));
+
+    let summary = hygiene::check_files(
+        [("a.txt", "clean\n"), ("b.txt", "trailing \n")],
+        options,
+    );
+    assert_eq!(summary.files, 2);
+    assert_eq!(summary.invalid_files(), 1);
+    assert_eq!(summary.issue_count(), 1);
+    assert_eq!(
+        summary.invalid().map(|report| report.path.as_str()).collect::<Vec<_>>(),
+        vec!["b.txt"]
+    );
+}
+```
+
+Usá `allow_crlf: true` en `Options` para aceptar finales de línea CRLF.
+
+`formats::env` extrae asignaciones y claves dotenv sin exponer valores:
+
+```rust
+use reviewers::formats::env::{entries, keys};
+
+fn main() {
+    let source = "# comment\nAPI_URL=https://example.com\nexport DEBUG=true\nMULTI=\"one\ntwo\"\n";
+    assert_eq!(entries(source).len(), 3);
+    assert_eq!(keys(source), vec!["API_URL", "DEBUG", "MULTI"]);
+}
+```
+
 ## Contar líneas de código y comentarios
 
 `counts::count` clasifica cada línea como código, comentario o vacía usando

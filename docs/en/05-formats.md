@@ -387,6 +387,11 @@ unclosed block comment or `JSONC: ...` from the strict JSON parser.
 - Only exact lowercase `export ` is recognized.
 - Lines inside a multiline quoted value are not validated.
 
+**Public helpers:** `formats::env::entries` lists valid assignments with line
+numbers and `formats::env::keys` returns unique keys in first-seen order. Both
+use the same comment, key and multiline quote rules as the validator and never
+return values.
+
 ### CSV
 
 **Error style:** multiple errors; width mismatches accumulate, while the first

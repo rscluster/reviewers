@@ -1,11 +1,12 @@
 // Copyright (C) 2026 x@xscriptor.com
 // SPDX-License-Identifier: GPL-3.0-only
 
+use reviewers::formats::env::{entries, keys};
 use reviewers::formats::links::{anchors, extract, is_external, split_anchor, supports_anchors};
 use reviewers::formats::md::{heading_slugs, headings, slugify};
 use reviewers::{
-    CommentSyntax, DocFormat, changelog, count, editorconfig, validate, validate_diagnostics,
-    validate_instance,
+    CommentSyntax, DocFormat, changelog, count, editorconfig, hygiene, validate,
+    validate_diagnostics, validate_instance,
 };
 
 const ALPHABET: &[char] = &[
@@ -41,6 +42,15 @@ fn exercise(text: &str) {
     let _ = validate_instance(text, text);
     let _ = changelog::validate(text);
     let _ = editorconfig::validate(text);
+    let _ = entries(text);
+    let _ = keys(text);
+    let options = hygiene::Options {
+        max_line_length: Some(80),
+        allow_crlf: false,
+    };
+    let _ = hygiene::check(text, options);
+    let _ = hygiene::check_file("doc", text, options);
+    let _ = hygiene::check_files([("a", text), ("b", text)], options);
     let _ = heading_slugs(text);
     let _ = headings(text);
     let _ = slugify(text);

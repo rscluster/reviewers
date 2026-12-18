@@ -27,6 +27,21 @@ All notable changes to this project are documented in this file.
 - EditorConfig glob matching with `editorconfig::matches` and
   `editorconfig::glob_matches` (`*`, `**`, `?`, character classes and brace
   alternatives).
+- File-oriented plain-text hygiene checks under `hygiene`: `check(text, Options)`
+  returns a `Report` of `Issue` entries (`line`, `kind`, `message`) for a
+  leading UTF-8 BOM, CRLF line endings (unless `allow_crlf` is set), trailing
+  spaces or tabs, a missing final newline and lines longer than an optional
+  character limit. `check_file(path, text, Options)` returns a named
+  `FileReport` and `check_files(files, Options)` aggregates an iterator of
+  `(path, text)` pairs into a `Summary` with `files`, per-file `results`,
+  `is_valid()`, `invalid_files()`, `issue_count()` and an `invalid()` iterator.
+  `DEFAULT_MAX_LINE_LENGTH` is 120. `IssueKind::as_str` returns stable
+  identifiers (`bom`, `crlf`, `trailing-whitespace`, `missing-final-newline`,
+  `long-line`). The helpers remain pure and perform no IO.
+- Dotenv key helpers under `formats::env`: `entries(text)` returns `Entry`
+  entries (`line`, `key`) and `keys(text)` returns unique keys in first-seen
+  order, ignoring comments, invalid lines and multi-line quoted values without
+  exposing values.
 
 ## [0.1.1] - 2026-12-17
 

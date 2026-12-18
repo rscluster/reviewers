@@ -1,13 +1,14 @@
 # API reference
 
 The crate root exports the `changelog`, `counts`, `editorconfig`, `formats`,
-`imports` and `semver` modules and re-exports the most common items:
+`hygiene`, `imports` and `semver` modules and re-exports the most common items:
 
 ```rust
 pub mod changelog;
 pub mod counts;
 pub mod editorconfig;
 pub mod formats;
+pub mod hygiene;
 pub mod imports;
 pub mod semver;
 pub use counts::{CommentSyntax, Counts, count};
@@ -71,6 +72,19 @@ pub use semver::Version;
 | `Counts` | struct | `code`, `comments` and `blank` line counts |
 | `CommentSyntax` | struct | Line comment tokens, optional block pair and nesting |
 | `CommentSyntax` presets | associated constants | `NONE`, `C_STYLE`, `C_NESTED`, `SLASH`, `HASH`, `DASH`, `HTML`, `PHP`, `LUA`, `HASKELL`, `CMAKE` |
+| `hygiene::DEFAULT_MAX_LINE_LENGTH` | `usize` | Default line-length limit (`120`) |
+| `hygiene::check` | `fn(&str, Options) -> Report` | Checks BOM, CRLF, trailing whitespace, final newline and long lines |
+| `hygiene::check_file` | `fn(&str, &str, Options) -> FileReport` | Checks one named document without IO |
+| `hygiene::check_files` | `fn(I, Options) -> Summary` | Checks a batch of `(path, text)` pairs without IO |
+| `hygiene::Options` | struct | `max_line_length: Option<usize>` and `allow_crlf: bool` |
+| `hygiene::Report` | struct | `issues: Vec<Issue>` and `is_valid()` |
+| `hygiene::FileReport` | struct | `path: String`, `issues: Vec<Issue>` and `is_valid()` |
+| `hygiene::Summary` | struct | `files: usize`, `results: Vec<FileReport>` and aggregate helpers |
+| `hygiene::Issue` | struct | `line: usize`, `kind: IssueKind`, `message: String` |
+| `hygiene::IssueKind` | enum | `Bom`, `Crlf`, `TrailingWhitespace`, `MissingFinalNewline`, `LongLine`; `as_str()` |
+| `formats::env::Entry` | struct | Dotenv assignment with `line` and `key` |
+| `formats::env::entries` | `fn(&str) -> Vec<Entry>` | Lists valid dotenv assignments in source order |
+| `formats::env::keys` | `fn(&str) -> Vec<String>` | Unique dotenv keys in first-seen order |
 
 ## DocFormat
 
@@ -638,6 +652,117 @@ of `from_file`, and tests candidates with `exists`: the exact path, appended
 replacements for `.js`/`.jsx`/`.mjs`/`.cjs`, and `index.*` fallbacks. No
 filesystem access is performed.
 
+## hygiene
+
+```rust
+pub mod hygiene {
+    pub const DEFAULT_MAX_LINE_LENGTH: usize = 120;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum IssueKind {
+        Bom,
+        Crlf,
+        TrailingWhitespace,
+        MissingFinalNewline,
+        LongLine,
+    }
+
+    impl IssueKind {
+        pub fn as_str(self) -> &'static str;
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Issue {
+        pub line: usize,
+        pub kind: IssueKind,
+        pub message: String,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub struct Options {
+        pub max_line_length: Option<usize>,
+        pub allow_crlf: bool,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Report {
+        pub issues: Vec<Issue>,
+    }
+
+    impl Report {
+        pub fn is_valid(&self) -> bool;
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct FileReport {
+        pub path: String,
+        pub issues: Vec<Issue>,
+    }
+
+    impl FileReport {
+        pub fn is_valid(&self) -> bool;
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct Summary {
+        pub files: usize,
+        pub results: Vec<FileReport>,
+    }
+
+    impl Summary {
+        pub fn is_valid(&self) -> bool;
+        pub fn invalid_files(&self) -> usize;
+        pub fn issue_count(&self) -> usize;
+        pub fn invalid(&self) -> impl Iterator<Item = &FileReport>;
+    }
+
+    pub fn check(text: &str, options: Options) -> Report;
+    pub fn check_file(path: &str, text: &str, options: Options) -> FileReport;
+    pub fn check_files<I, P, T>(files: I, options: Options) -> Summary
+    where
+        I: IntoIterator<Item = (P, T)>,
+        P: AsRef<str>,
+        T: AsRef<str>;
+}
+```
+
+`check` strips a leading UTF-8 BOM (reported on line 1) and splits lines on
+LF. A trailing CR is reported as `crlf` per line unless `allow_crlf` is true;
+trailing spaces or tabs are reported per line; lines longer than
+`max_line_length` characters are reported as `long-line`; a non-empty text
+without a final LF is reported once as `missing-final-newline` on its last
+line. The `message` strings are English and include the `line N:` prefix.
+`IssueKind::as_str` returns `bom`, `crlf`, `trailing-whitespace`,
+`missing-final-newline` or `long-line`. `DEFAULT_MAX_LINE_LENGTH` is `120`.
+
+`check_file` stores the caller-provided `path` verbatim in a `FileReport`.
+`check_files` lazily consumes `(path, text)` pairs in input order, stores the
+same path string and aggregates every report in `Summary.results` (including
+valid files); `Summary::invalid()` filters documents with issues, while
+`files`, `invalid_files()` and `issue_count()` provide counts. The path is
+never opened or resolved and these helpers perform no IO.
+
+## formats::env
+
+```rust
+pub mod env {
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Entry {
+        pub line: usize,
+        pub key: String,
+    }
+
+    pub fn entries(text: &str) -> Vec<Entry>;
+    pub fn keys(text: &str) -> Vec<String>;
+}
+```
+
+`entries` lists valid `KEY=VALUE` assignments in source order (1-based line),
+handling a leading BOM and optional `export ` prefix and skipping comments,
+blank lines, malformed lines, invalid variable names and lines inside
+multi-line quoted values. `keys` returns the unique keys in order of first
+appearance. Values are never returned by either helper.
+
 ## Validation scope and guarantees
 
 - `validate` never panics on arbitrary `&str` input by design; treat any panic
@@ -649,5 +774,6 @@ filesystem access is performed.
   for each validator's coverage and limits.
 - `count` follows the same pure, panic-free conventions and performs no IO.
 - `validate_instance`, `validate_diagnostics`, `changelog::validate`,
-  `editorconfig::validate`, `counts::count` and the `imports` helpers follow
-  the same pure, panic-free conventions and perform no IO.
+  `editorconfig::validate`, `counts::count`, the `hygiene` helpers, the
+  `formats::env` helpers and the `imports` helpers follow the same pure,
+  panic-free conventions and perform no IO.
