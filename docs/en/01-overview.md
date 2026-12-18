@@ -42,6 +42,21 @@ ships no language list and performs no IO. String literals delimited by `'`,
 Common syntaxes are available as presets on `CommentSyntax` (`C_STYLE`,
 `C_NESTED`, `SLASH`, `HASH`, `DASH`, `HTML`, `PHP`, `LUA`, `HASKELL`, `CMAKE`).
 
+## File hygiene and env keys
+
+Besides format validators, the crate exposes two pure helpers built on the
+same no-IO model:
+
+- `hygiene` reports a leading UTF-8 BOM, CRLF line endings, trailing spaces or
+  tabs, a missing final newline and lines longer than an optional character
+  limit as `Issue` values (`line`, `kind`, `message`). Use `check` for raw
+  text, `check_file` for one named document (`FileReport`), or `check_files`
+  for a batch of `(path, text)` pairs (`Summary` with counts, per-file
+  `results` and invalid-file iteration). `DEFAULT_MAX_LINE_LENGTH` is 120.
+- `formats::env::entries(text)` and `formats::env::keys(text)` extract
+  dotenv assignments and unique keys in first-seen order without exposing
+  values, skipping comments, invalid lines and multi-line quoted values.
+
 ## Design principles
 
 - **Pure functions over text.** Nothing is read from disk; the caller owns IO.
@@ -103,6 +118,9 @@ Common syntaxes are available as presets on `CommentSyntax` (`C_STYLE`,
 | `changelog::validate` / `notes` | Validates a changelog or extracts a version section |
 | `editorconfig::validate` / `matches` | Validates `.editorconfig` files and matches globs |
 | `semver::parse` / `is_valid` / `Version` | Parses and compares SemVer 2.0.0 versions |
+| `hygiene::check` / `check_file` / `check_files` | Checks text, one named document or a named-document batch |
+| `hygiene::FileReport` / `Summary` | Per-document issues and aggregated file counts |
+| `formats::env::entries` / `keys` | Extracts dotenv assignments and unique keys without values |
 
 ## Error model
 
@@ -135,6 +153,7 @@ reviewers/
 │   ├── lib.rs
 │   ├── changelog.rs
 │   ├── editorconfig.rs
+│   ├── hygiene.rs
 │   ├── imports.rs
 │   ├── semver.rs
 │   └── formats/
@@ -156,10 +175,10 @@ reviewers/
 
 `src/formats/mod.rs` owns `DocFormat`, path matching, `parse_format`,
 `detect_format` and the `validate` dispatch. Each format lives in its own
-module under `src/formats/`. The `links` and `md` modules are public so callers
-can use link extraction and Markdown helpers directly; JSON Schema instance
-validation is re-exported at the crate root; `changelog`, `editorconfig`,
-`imports` and `semver` are public top-level modules.
+module under `src/formats/`. The `links`, `md` and `env` modules are public so
+callers can use link extraction, Markdown and dotenv key helpers directly;
+JSON Schema instance validation is re-exported at the crate root; `changelog`,
+`editorconfig`, `hygiene`, `imports` and `semver` are public top-level modules.
 
 ## Documentation map
 

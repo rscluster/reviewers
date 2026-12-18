@@ -402,6 +402,11 @@ parser JSON estricto.
 - Solo reconoce `export ` exactamente en minúsculas.
 - Las líneas dentro de un valor entrecomillado multilínea no se validan.
 
+**Helpers públicos:** `formats::env::entries` lista asignaciones válidas con
+números de línea y `formats::env::keys` devuelve claves únicas en orden de
+primera aparición. Ambos usan las mismas reglas de comentarios, claves y
+comillas multilínea que el validador y nunca devuelven valores.
+
 ### CSV
 
 **Estilo de errores:** varios errores; las diferencias de ancho se acumulan,

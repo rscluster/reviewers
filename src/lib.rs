@@ -11,6 +11,7 @@ pub mod changelog;
 pub mod counts;
 pub mod editorconfig;
 pub mod formats;
+pub mod hygiene;
 pub mod imports;
 pub mod semver;
 
