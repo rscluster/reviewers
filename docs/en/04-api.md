@@ -1,16 +1,23 @@
 # API reference
 
-The crate root exports the `changelog`, `editorconfig` and `formats` modules and
-re-exports the most common items:
+The crate root exports the `changelog`, `counts`, `editorconfig`, `formats`,
+`hygiene`, `imports` and `semver` modules and re-exports the most common items:
 
 ```rust
 pub mod changelog;
+pub mod counts;
 pub mod editorconfig;
 pub mod formats;
+pub mod hygiene;
+pub mod imports;
+pub mod semver;
+pub use counts::{CommentSyntax, Counts, count};
 pub use formats::{
     Diagnostic, DocFormat, InstanceError, detect_format, parse_format, validate,
     validate_diagnostics, validate_instance,
 };
+pub use imports::{Import, ImportKind};
+pub use semver::Version;
 ```
 
 ## Public items
@@ -35,16 +42,49 @@ pub use formats::{
 | `formats::links::supports_anchors` | `fn(DocFormat) -> bool` | Whether a format defines anchors |
 | `formats::links::is_external` | `fn(&str) -> bool` | Detects external URL schemes |
 | `formats::links::split_anchor` | `fn(&str) -> (String, Option<String>)` | Splits path and anchor |
+| `imports::Import` | struct | Extracted import with `line`, `specifier`, `kind` |
+| `imports::ImportKind` | enum | `Static`, `Export`, `Require`, `Dynamic` |
+| `imports::SOURCE_EXTENSIONS` | `&'static [&'static str]` | Extensions tried by `resolve` |
+| `imports::is_supported` | `fn(&Path) -> bool` | Whether a path is a JS/TS source file |
+| `imports::extract` | `fn(&str) -> Vec<Import>` | Extracts imports from source text |
+| `imports::is_relative` | `fn(&str) -> bool` | Whether a specifier is relative |
+| `imports::is_external` | `fn(&str) -> bool` | Whether a specifier is neither relative nor absolute |
+| `imports::resolve` | `fn(&Path, &str, impl Fn(&Path) -> bool) -> Option<PathBuf>` | Resolves a relative/absolute specifier through a caller closure |
 | `formats::md::Heading` | struct | Heading `level`, `title` and `slug` |
 | `formats::md::validate` | `fn(&str) -> Vec<String>` | Markdown validation |
 | `formats::md::slugify` | `fn(&str) -> String` | Heading slug builder |
 | `formats::md::headings` | `fn(&str) -> Vec<Heading>` | Ordered Markdown heading outline |
 | `formats::md::heading_slugs` | `fn(&str) -> HashSet<String>` | Unique heading anchors |
+| `formats::md::toc` | `fn(&str) -> String` | Renders a Markdown table of contents |
+| `formats::md::render_toc` | `fn(&[Heading]) -> String` | Renders a TOC from heading entries |
 | `changelog::validate` | `fn(&str) -> Report` | Keep a Changelog validation |
+| `changelog::notes` | `fn(&str, &str) -> Option<String>` | Extracts a version section body |
 | `changelog::Version` | struct | Parsed `version` and optional `date` |
 | `changelog::Report` | struct | `versions` and `errors` |
 | `editorconfig::validate` | `fn(&str) -> Report` | EditorConfig validation |
+| `editorconfig::matches` | `fn(&str, &str) -> bool` | Matches a section glob against a path |
+| `editorconfig::glob_matches` | `fn(&str, &str) -> bool` | Matches a raw EditorConfig glob |
 | `editorconfig::Report` | struct | `sections` and `errors` |
+| `semver::parse` | `fn(&str) -> Option<Version>` | Parses SemVer 2.0.0 (optional leading `v`) |
+| `semver::is_valid` | `fn(&str) -> bool` | Validates a semantic version |
+| `semver::Version` | struct | Parsed version with `major`, `minor`, `patch`, `pre`, `build` |
+| `count` | `fn(&str, CommentSyntax) -> Counts` | Classifies code, comment and blank lines |
+| `Counts` | struct | `code`, `comments` and `blank` line counts |
+| `CommentSyntax` | struct | Line comment tokens, optional block pair and nesting |
+| `CommentSyntax` presets | associated constants | `NONE`, `C_STYLE`, `C_NESTED`, `SLASH`, `HASH`, `DASH`, `HTML`, `PHP`, `LUA`, `HASKELL`, `CMAKE` |
+| `hygiene::DEFAULT_MAX_LINE_LENGTH` | `usize` | Default line-length limit (`120`) |
+| `hygiene::check` | `fn(&str, Options) -> Report` | Checks BOM, CRLF, trailing whitespace, final newline and long lines |
+| `hygiene::check_file` | `fn(&str, &str, Options) -> FileReport` | Checks one named document without IO |
+| `hygiene::check_files` | `fn(I, Options) -> Summary` | Checks a batch of `(path, text)` pairs without IO |
+| `hygiene::Options` | struct | `max_line_length: Option<usize>` and `allow_crlf: bool` |
+| `hygiene::Report` | struct | `issues: Vec<Issue>` and `is_valid()` |
+| `hygiene::FileReport` | struct | `path: String`, `issues: Vec<Issue>` and `is_valid()` |
+| `hygiene::Summary` | struct | `files: usize`, `results: Vec<FileReport>` and aggregate helpers |
+| `hygiene::Issue` | struct | `line: usize`, `kind: IssueKind`, `message: String` |
+| `hygiene::IssueKind` | enum | `Bom`, `Crlf`, `TrailingWhitespace`, `MissingFinalNewline`, `LongLine`; `as_str()` |
+| `formats::env::Entry` | struct | Dotenv assignment with `line` and `key` |
+| `formats::env::entries` | `fn(&str) -> Vec<Entry>` | Lists valid dotenv assignments in source order |
+| `formats::env::keys` | `fn(&str) -> Vec<String>` | Unique dotenv keys in first-seen order |
 
 ## DocFormat
 
@@ -494,6 +534,236 @@ pub mod editorconfig {
 Comments start with `#` or `;`. Errors include `line N:` prefixes where
 applicable. The function returns the section count and error list in a `Report`.
 
+## counts
+
+```rust
+pub mod counts {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Counts {
+        pub code: usize,
+        pub comments: usize,
+        pub blank: usize,
+    }
+
+    impl Counts {
+        pub fn total(&self) -> usize;
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    pub struct CommentSyntax<'a> {
+        pub line: &'a [&'a str],
+        pub block: Option<(&'a str, &'a str)>,
+        pub nested: bool,
+    }
+
+    impl<'a> CommentSyntax<'a> {
+        pub const NONE: Self;
+        pub const fn new(
+            line: &'a [&'a str],
+            block: Option<(&'a str, &'a str)>,
+        ) -> Self;
+        pub const fn lines(line: &'a [&'a str]) -> Self;
+        pub const fn block(open: &'a str, close: &'a str) -> Self;
+        pub const fn nested(self) -> Self;
+    }
+
+    pub fn count(text: &str, syntax: CommentSyntax) -> Counts;
+}
+```
+
+`counts::count` classifies each line of `text` as code, comment or blank
+without IO. The caller supplies comment tokens through `CommentSyntax`: line
+comments (`//`, `#`, `--`, ...), an optional block pair (`/* */`, `<!-- -->`,
+...), and whether block comments nest. Single, double and backtick string
+literals are skipped so comment markers inside them are ignored.
+
+A line is `comments` when it contains only whitespace and comment text,
+including blank lines inside a block comment. A line with code before or after
+a comment marker is `code`. A line with only whitespace outside comments is
+`blank`. `Counts::total()` returns `code + comments + blank`.
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+let counts = count(
+    "/* head */\nlet x = \"// not a comment\"; // trailing\n\n",
+    CommentSyntax::new(&["//"], Some(("/*", "*/"))),
+);
+assert_eq!(counts.code, 1);
+assert_eq!(counts.comments, 1);
+assert_eq!(counts.blank, 1);
+assert_eq!(counts.total(), 3);
+```
+
+## imports
+
+```rust
+pub mod imports {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ImportKind {
+        Static,
+        Export,
+        Require,
+        Dynamic,
+    }
+
+    impl ImportKind {
+        pub fn as_str(self) -> &'static str;
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Import {
+        pub line: usize,
+        pub specifier: String,
+        pub kind: ImportKind,
+    }
+
+    pub const SOURCE_EXTENSIONS: &[&str];
+
+    pub fn is_supported(path: &Path) -> bool;
+    pub fn extract(source: &str) -> Vec<Import>;
+    pub fn is_relative(specifier: &str) -> bool;
+    pub fn is_external(specifier: &str) -> bool;
+    pub fn resolve(
+        from_file: &Path,
+        specifier: &str,
+        exists: impl Fn(&Path) -> bool,
+    ) -> Option<PathBuf>;
+}
+```
+
+`extract(source)` returns imports in source order with a 1-based `line`.
+It recognizes static `import` declarations, `export ... from` re-exports,
+`require()` calls and dynamic `import()`, ignoring comments, string/regex
+contents, member accesses (`obj.import`, `obj.require`) and template literals
+containing `${...}`. `ImportKind::as_str` returns `import`, `export`, `require`
+or `dynamic`.
+
+`is_supported(path)` recognizes `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`,
+`.mts` and `.cts` (case-insensitive). `is_relative` matches `.`, `..`, `./...`
+and `../...`; `is_external` is true for every specifier that is neither
+relative nor absolute. Absolute specifiers include `/...`, `\...` and Windows
+drive-prefixed paths (`C:/...`, `C:\...`) consistently on every platform.
+
+`resolve` returns `None` for external specifiers. For relative or absolute
+specifiers it strips any `?query` or `#fragment`, resolves against the parent
+of `from_file`, and tests candidates with `exists`: the exact path, appended
+`SOURCE_EXTENSIONS` (`.ts`, `.tsx`, `.mts`, `.cts`, `.d.ts`, `.js`, `.jsx`,
+`.mjs`, `.cjs`, `.json`) when the target has no extension, TypeScript
+replacements for `.js`/`.jsx`/`.mjs`/`.cjs`, and `index.*` fallbacks. No
+filesystem access is performed.
+
+## hygiene
+
+```rust
+pub mod hygiene {
+    pub const DEFAULT_MAX_LINE_LENGTH: usize = 120;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum IssueKind {
+        Bom,
+        Crlf,
+        TrailingWhitespace,
+        MissingFinalNewline,
+        LongLine,
+    }
+
+    impl IssueKind {
+        pub fn as_str(self) -> &'static str;
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Issue {
+        pub line: usize,
+        pub kind: IssueKind,
+        pub message: String,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub struct Options {
+        pub max_line_length: Option<usize>,
+        pub allow_crlf: bool,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Report {
+        pub issues: Vec<Issue>,
+    }
+
+    impl Report {
+        pub fn is_valid(&self) -> bool;
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct FileReport {
+        pub path: String,
+        pub issues: Vec<Issue>,
+    }
+
+    impl FileReport {
+        pub fn is_valid(&self) -> bool;
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct Summary {
+        pub files: usize,
+        pub results: Vec<FileReport>,
+    }
+
+    impl Summary {
+        pub fn is_valid(&self) -> bool;
+        pub fn invalid_files(&self) -> usize;
+        pub fn issue_count(&self) -> usize;
+        pub fn invalid(&self) -> impl Iterator<Item = &FileReport>;
+    }
+
+    pub fn check(text: &str, options: Options) -> Report;
+    pub fn check_file(path: &str, text: &str, options: Options) -> FileReport;
+    pub fn check_files<I, P, T>(files: I, options: Options) -> Summary
+    where
+        I: IntoIterator<Item = (P, T)>,
+        P: AsRef<str>,
+        T: AsRef<str>;
+}
+```
+
+`check` strips a leading UTF-8 BOM (reported on line 1) and splits lines on
+LF. A trailing CR is reported as `crlf` per line unless `allow_crlf` is true;
+trailing spaces or tabs are reported per line; lines longer than
+`max_line_length` characters are reported as `long-line`; a non-empty text
+without a final LF is reported once as `missing-final-newline` on its last
+line. The `message` strings are English and include the `line N:` prefix.
+`IssueKind::as_str` returns `bom`, `crlf`, `trailing-whitespace`,
+`missing-final-newline` or `long-line`. `DEFAULT_MAX_LINE_LENGTH` is `120`.
+
+`check_file` stores the caller-provided `path` verbatim in a `FileReport`.
+`check_files` lazily consumes `(path, text)` pairs in input order, stores the
+same path string and aggregates every report in `Summary.results` (including
+valid files); `Summary::invalid()` filters documents with issues, while
+`files`, `invalid_files()` and `issue_count()` provide counts. The path is
+never opened or resolved and these helpers perform no IO.
+
+## formats::env
+
+```rust
+pub mod env {
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Entry {
+        pub line: usize,
+        pub key: String,
+    }
+
+    pub fn entries(text: &str) -> Vec<Entry>;
+    pub fn keys(text: &str) -> Vec<String>;
+}
+```
+
+`entries` lists valid `KEY=VALUE` assignments in source order (1-based line),
+handling a leading BOM and optional `export ` prefix and skipping comments,
+blank lines, malformed lines, invalid variable names and lines inside
+multi-line quoted values. `keys` returns the unique keys in order of first
+appearance. Values are never returned by either helper.
+
 ## Validation scope and guarantees
 
 - `validate` never panics on arbitrary `&str` input by design; treat any panic
@@ -503,6 +773,8 @@ applicable. The function returns the section count and error list in a `Report`.
 - Passing a document to `validate` does not certify that it conforms to the
   complete language specification. Consult the [format reference](05-formats.md)
   for each validator's coverage and limits.
-- `validate_instance`, `validate_diagnostics`, `changelog::validate` and
-  `editorconfig::validate` follow the same pure, panic-free conventions and
-  perform no IO.
+- `count` follows the same pure, panic-free conventions and performs no IO.
+- `validate_instance`, `validate_diagnostics`, `changelog::validate`,
+  `editorconfig::validate`, `counts::count`, the `hygiene` helpers, the
+  `formats::env` helpers and the `imports` helpers follow the same pure,
+  panic-free conventions and perform no IO.

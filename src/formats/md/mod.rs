@@ -805,6 +805,27 @@ fn strip_list_bullet(line: &str) -> &str {
     line
 }
 
+/// Renders a Markdown table of contents from `text`.
+pub fn toc(text: &str) -> String {
+    render_toc(&headings(text))
+}
+
+/// Renders a Markdown table of contents from an existing heading outline.
+pub fn render_toc(headings: &[Heading]) -> String {
+    if headings.is_empty() {
+        return "no headings".to_string();
+    }
+    let mut toc = String::new();
+    for heading in headings {
+        let indent = "  ".repeat(heading.level.saturating_sub(1));
+        toc.push_str(&format!(
+            "{indent}- [{}](#{})\n",
+            heading.title, heading.slug
+        ));
+    }
+    toc.trim_end().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -887,6 +908,15 @@ mod tests {
                 (5, "other.md".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn renders_a_markdown_table_of_contents() {
+        assert_eq!(
+            toc("# Title\n## One\n### Details\n## One\n"),
+            "- [Title](#title)\n  - [One](#one)\n    - [Details](#details)\n  - [One](#one-1)"
+        );
+        assert_eq!(toc("no headings\n"), "no headings");
     }
 
     #[test]

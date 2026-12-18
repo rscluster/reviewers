@@ -336,6 +336,39 @@ formatos sin soporte de archivos que simplemente no tienen anclas.
 `split_anchor(target)` devuelve `(path, Option<anchor>)`, quitando las cadenas
 de consulta de ambas partes.
 
+## Helpers de imports
+
+Los helpers puros de imports JavaScript/TypeScript se exportan desde
+`reviewers::imports`:
+
+```rust
+use std::path::Path;
+use reviewers::imports::{extract, is_external, resolve};
+
+fn main() {
+    let source = "import a from \"./a\";\nexport * from \"../b\";\nconst c = require(\"pkg\");";
+    let imports = extract(source);
+    assert_eq!(imports.len(), 3);
+    assert_eq!(imports[0].specifier, "./a");
+    assert_eq!(imports[0].line, 1);
+    assert!(is_external(&imports[2].specifier));
+
+    let resolved = resolve(Path::new("/project/src/index.ts"), "./a", |path| {
+        path == Path::new("/project/src/a.ts")
+    });
+    assert_eq!(resolved.as_deref(), Some(Path::new("/project/src/a.ts")));
+}
+```
+
+`extract(source)` devuelve `Import { line, specifier, kind }` en orden de
+aparición. Reconoce `import`, `export ... from`, `require()` e `import()`
+dinámico; ignora comentarios, contenido de strings/regex, accesos miembro y
+template literals con `${...}`. `is_supported(path)` acepta `.js`, `.jsx`,
+`.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts` y `.cts`; `is_relative` e `is_external`
+clasifican especificadores; `resolve(from_file, specifier, exists)` prueba
+rutas exactas, `SOURCE_EXTENSIONS`, reemplazos TypeScript para extensiones
+JavaScript y fallbacks `index.*` sin tocar el sistema de archivos.
+
 ## Helpers de Markdown
 
 Los helpers de índice Markdown se exportan desde `reviewers::formats::md`:
@@ -416,6 +449,117 @@ sección, cabeceras `[nombre]`, propiedades `clave = valor` dentro de secciones
 y valores conocidos para `indent_style`, `end_of_line`, `charset`,
 `trim_trailing_whitespace`, `insert_final_newline`, `indent_size`,
 `max_line_length` y `tab_width`.
+
+## Higiene de archivos y claves dotenv
+
+`hygiene::check` inspecciona texto plano buscando BOM, finales de línea CRLF,
+espacios o tabulaciones finales, falta de salto de línea final y líneas largas.
+`check_file` y `check_files` asocian el resultado a rutas de archivo para
+chequeos orientados a archivos sin realizar IO:
+
+```rust
+use reviewers::hygiene;
+
+fn main() {
+    let options = hygiene::Options {
+        max_line_length: Some(hygiene::DEFAULT_MAX_LINE_LENGTH),
+        ..hygiene::Options::default()
+    };
+    let report = hygiene::check_file("notes.txt", "trailing \r\nline", options);
+    assert!(!report.is_valid());
+    assert_eq!(report.path, "notes.txt");
+    assert!(report.issues.iter().any(|issue| issue.kind == hygiene::IssueKind::Crlf));
+
+    let summary = hygiene::check_files(
+        [("a.txt", "clean\n"), ("b.txt", "trailing \n")],
+        options,
+    );
+    assert_eq!(summary.files, 2);
+    assert_eq!(summary.invalid_files(), 1);
+    assert_eq!(summary.issue_count(), 1);
+    assert_eq!(
+        summary.invalid().map(|report| report.path.as_str()).collect::<Vec<_>>(),
+        vec!["b.txt"]
+    );
+}
+```
+
+Usá `allow_crlf: true` en `Options` para aceptar finales de línea CRLF.
+
+`formats::env` extrae asignaciones y claves dotenv sin exponer valores:
+
+```rust
+use reviewers::formats::env::{entries, keys};
+
+fn main() {
+    let source = "# comment\nAPI_URL=https://example.com\nexport DEBUG=true\nMULTI=\"one\ntwo\"\n";
+    assert_eq!(entries(source).len(), 3);
+    assert_eq!(keys(source), vec!["API_URL", "DEBUG", "MULTI"]);
+}
+```
+
+## Contar líneas de código y comentarios
+
+`counts::count` clasifica cada línea como código, comentario o vacía usando
+tokens de comentario provistos por quien llama:
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+fn main() {
+    let source = "# nota\nfn main() {\n    let s = \"# no es comentario\";\n}\n";
+    let counts = count(source, CommentSyntax::lines(&["#"]));
+    assert_eq!(counts.code, 3);
+    assert_eq!(counts.comments, 1);
+    assert_eq!(counts.blank, 0);
+}
+```
+
+Para lenguajes con comentarios de bloque, pasá el par y encadená `.nested()`
+cuando los bloques se anidan:
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+fn main() {
+    let syntax = CommentSyntax::new(&["//"], Some(("/*", "*/"))).nested();
+    let counts = count("/* outer /* inner */ */\nlet x = 1;\n", syntax);
+    assert_eq!(counts.comments, 1);
+    assert_eq!(counts.code, 1);
+}
+```
+
+El helper no conoce nombres de lenguajes, extensiones ni archivos; detectá el
+lenguaje y elegí sus tokens en la aplicación. Las cadenas delimitadas por `'`,
+`"` o backtick se omiten antes de buscar marcadores de comentario.
+
+## Índice, notas de changelog y semver
+
+```rust
+use reviewers::formats::md::{headings, render_toc, toc};
+use reviewers::changelog;
+use reviewers::semver;
+
+assert_eq!(toc("# Title\n## Part\n"), "- [Title](#title)\n  - [Part](#part)");
+let outline = headings("# Title\n## Part\n");
+assert_eq!(render_toc(&outline), "- [Title](#title)\n  - [Part](#part)");
+
+let log = "# Changelog\n\n## [1.0.0] - 2026-12-10\n\n### Added\n\n- thing\n";
+assert_eq!(changelog::notes(log, "1.0.0").as_deref(), Some("### Added\n\n- thing"));
+
+let version = semver::parse("v1.2.3-rc.1+build").expect("semver");
+assert_eq!(version.to_string(), "1.2.3-rc.1+build");
+assert!(semver::is_valid("1.2.3"));
+```
+
+Los globs de sección de EditorConfig se pueden comparar sin leer archivos:
+
+```rust
+use reviewers::editorconfig;
+
+assert!(editorconfig::matches("**/*.rs", "src/main.rs"));
+assert!(editorconfig::glob_matches("*.{rs,py}", "main.py"));
+```
 
 ## Ejemplos ejecutables
 

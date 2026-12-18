@@ -327,6 +327,38 @@ across files can distinguish unsupported formats from files with no anchors.
 `split_anchor(target)` returns `(path, Option<anchor>)`, dropping query
 strings from both parts.
 
+## Import helpers
+
+Pure JavaScript/TypeScript import helpers are exported from `reviewers::imports`:
+
+```rust
+use std::path::Path;
+use reviewers::imports::{extract, is_external, resolve};
+
+fn main() {
+    let source = "import a from \"./a\";\nexport * from \"../b\";\nconst c = require(\"pkg\");";
+    let imports = extract(source);
+    assert_eq!(imports.len(), 3);
+    assert_eq!(imports[0].specifier, "./a");
+    assert_eq!(imports[0].line, 1);
+    assert!(is_external(&imports[2].specifier));
+
+    let resolved = resolve(Path::new("/project/src/index.ts"), "./a", |path| {
+        path == Path::new("/project/src/a.ts")
+    });
+    assert_eq!(resolved.as_deref(), Some(Path::new("/project/src/a.ts")));
+}
+```
+
+`extract(source)` returns `Import { line, specifier, kind }` in source order.
+It recognizes static `import`, `export ... from`, `require()` and dynamic
+`import()`, skipping comments, string/regex contents, member accesses and
+template literals with `${...}`. `is_supported(path)` accepts `.js`, `.jsx`,
+`.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts` and `.cts`; `is_relative` and
+`is_external` classify specifiers; `resolve(from_file, specifier, exists)`
+tries exact paths, `SOURCE_EXTENSIONS`, TypeScript replacements for JavaScript
+extensions and `index.*` fallbacks without touching the filesystem.
+
 ## Markdown helpers
 
 Markdown outline helpers are exported from `reviewers::formats::md`:
@@ -406,6 +438,117 @@ It returns a `Report` with `sections` and line-prefixed `errors` (and
 `[name]` headers, `key = value` properties inside sections, and known values
 for `indent_style`, `end_of_line`, `charset`, `trim_trailing_whitespace`,
 `insert_final_newline`, `indent_size`, `max_line_length` and `tab_width`.
+
+## File hygiene and dotenv keys
+
+`hygiene::check` inspects plain text for BOM, CRLF line endings, trailing
+spaces or tabs, a missing final newline and long lines. `check_file` and
+`check_files` keep the result associated with file paths for file-oriented
+checks without performing IO:
+
+```rust
+use reviewers::hygiene;
+
+fn main() {
+    let options = hygiene::Options {
+        max_line_length: Some(hygiene::DEFAULT_MAX_LINE_LENGTH),
+        ..hygiene::Options::default()
+    };
+    let report = hygiene::check_file("notes.txt", "trailing \r\nline", options);
+    assert!(!report.is_valid());
+    assert_eq!(report.path, "notes.txt");
+    assert!(report.issues.iter().any(|issue| issue.kind == hygiene::IssueKind::Crlf));
+
+    let summary = hygiene::check_files(
+        [("a.txt", "clean\n"), ("b.txt", "trailing \n")],
+        options,
+    );
+    assert_eq!(summary.files, 2);
+    assert_eq!(summary.invalid_files(), 1);
+    assert_eq!(summary.issue_count(), 1);
+    assert_eq!(
+        summary.invalid().map(|report| report.path.as_str()).collect::<Vec<_>>(),
+        vec!["b.txt"]
+    );
+}
+```
+
+Set `allow_crlf: true` in `Options` to accept CRLF line endings.
+
+`formats::env` extracts dotenv assignments and keys without exposing values:
+
+```rust
+use reviewers::formats::env::{entries, keys};
+
+fn main() {
+    let source = "# comment\nAPI_URL=https://example.com\nexport DEBUG=true\nMULTI=\"one\ntwo\"\n";
+    assert_eq!(entries(source).len(), 3);
+    assert_eq!(keys(source), vec!["API_URL", "DEBUG", "MULTI"]);
+}
+```
+
+## Counting code and comment lines
+
+`counts::count` classifies each line as code, comment or blank using comment
+tokens supplied by the caller:
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+fn main() {
+    let source = "# note\nfn main() {\n    let s = \"# not a comment\";\n}\n";
+    let counts = count(source, CommentSyntax::lines(&["#"]));
+    assert_eq!(counts.code, 3);
+    assert_eq!(counts.comments, 1);
+    assert_eq!(counts.blank, 0);
+}
+```
+
+For languages with block comments, pass the pair and chain `.nested()` when
+blocks nest:
+
+```rust
+use reviewers::{CommentSyntax, count};
+
+fn main() {
+    let syntax = CommentSyntax::new(&["//"], Some(("/*", "*/"))).nested();
+    let counts = count("/* outer /* inner */ */\nlet x = 1;\n", syntax);
+    assert_eq!(counts.comments, 1);
+    assert_eq!(counts.code, 1);
+}
+```
+
+The helper does not know language names, extensions or files; detect the
+language and pick its tokens in the application. Strings delimited by `'`, `"`
+or backtick are skipped before looking for comment markers.
+
+## Table of contents, changelog notes and semver
+
+```rust
+use reviewers::formats::md::{headings, render_toc, toc};
+use reviewers::changelog;
+use reviewers::semver;
+
+assert_eq!(toc("# Title\n## Part\n"), "- [Title](#title)\n  - [Part](#part)");
+let outline = headings("# Title\n## Part\n");
+assert_eq!(render_toc(&outline), "- [Title](#title)\n  - [Part](#part)");
+
+let log = "# Changelog\n\n## [1.0.0] - 2026-12-10\n\n### Added\n\n- thing\n";
+assert_eq!(changelog::notes(log, "1.0.0").as_deref(), Some("### Added\n\n- thing"));
+
+let version = semver::parse("v1.2.3-rc.1+build").expect("semver");
+assert_eq!(version.to_string(), "1.2.3-rc.1+build");
+assert!(semver::is_valid("1.2.3"));
+```
+
+EditorConfig section globs can be matched without reading files:
+
+```rust
+use reviewers::editorconfig;
+
+assert!(editorconfig::matches("**/*.rs", "src/main.rs"));
+assert!(editorconfig::glob_matches("*.{rs,py}", "main.py"));
+```
 
 ## Runnable examples
 

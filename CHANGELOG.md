@@ -2,6 +2,54 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.2] - 2026-12-18
+
+### Added
+
+- JavaScript and TypeScript import helpers under `imports`: `extract` returns
+  `Import` entries (`line`, `specifier`, `kind`) for static imports, re-exports,
+  `require()` and dynamic `import()`, skipping comments, strings and member
+  accesses; `is_supported`, `is_relative`, `is_external` and `resolve` classify
+  specifiers and resolve relative/absolute paths through a caller-supplied
+  existence closure without filesystem access.
+- Generic code and comment line counting under `counts`: `count(text, syntax)`
+  returns `Counts` (`code`, `comments`, `blank`) for caller-provided comment
+  tokens described by `CommentSyntax` (line tokens, optional block pair and
+  nesting). Strings delimited by `'`, `"` or backtick are skipped, and the
+  helper performs no IO and carries no language list. Common syntax presets are
+  exposed as `CommentSyntax::{C_STYLE, C_NESTED, SLASH, HASH, DASH, HTML, PHP,
+  LUA, HASKELL, CMAKE}`.
+- Semantic Versioning parsing under `semver`: `parse`, `is_valid`, `Version`
+  and `Version::compare` implement SemVer 2.0.0 validation and precedence with
+  an optional leading `v`.
+- Markdown table of contents helpers `formats::md::toc` and `render_toc`.
+- Changelog section extraction with `changelog::notes(text, version)`.
+- EditorConfig glob matching with `editorconfig::matches` and
+  `editorconfig::glob_matches` (`*`, `**`, `?`, character classes and brace
+  alternatives).
+- File-oriented plain-text hygiene checks under `hygiene`: `check(text, Options)`
+  returns a `Report` of `Issue` entries (`line`, `kind`, `message`) for a
+  leading UTF-8 BOM, CRLF line endings (unless `allow_crlf` is set), trailing
+  spaces or tabs, a missing final newline and lines longer than an optional
+  character limit. `check_file(path, text, Options)` returns a named
+  `FileReport` and `check_files(files, Options)` aggregates an iterator of
+  `(path, text)` pairs into a `Summary` with `files`, per-file `results`,
+  `is_valid()`, `invalid_files()`, `issue_count()` and an `invalid()` iterator.
+  `DEFAULT_MAX_LINE_LENGTH` is 120. `IssueKind::as_str` returns stable
+  identifiers (`bom`, `crlf`, `trailing-whitespace`, `missing-final-newline`,
+  `long-line`). The helpers remain pure and perform no IO.
+- Dotenv key helpers under `formats::env`: `entries(text)` returns `Entry`
+  entries (`line`, `key`) and `keys(text)` returns unique keys in first-seen
+  order, ignoring comments, invalid lines and multi-line quoted values without
+  exposing values.
+
+### Fixed
+
+- Cross-platform import specifier classification: `imports::is_external` and
+  `imports::resolve` now recognize `/...`, `\...` and Windows drive-prefixed
+  specifiers as absolute on every platform, fixing the Windows CI failure in
+  the `imports` specifier test.
+
 ## [0.1.1] - 2026-12-17
 
 ### Added

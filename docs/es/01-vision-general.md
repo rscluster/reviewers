@@ -33,6 +33,32 @@ delimitadores sin balancear, secciones obligatorias ausentes, referencias
 locales sin resolver, bloques de parche mal formados, tiempos de subtítulos
 inválidos y defectos similares a nivel de documento.
 
+## Clasificación de líneas
+
+`counts::count(text, syntax)` es un helper puro de texto que clasifica cada
+línea como código, comentario o vacía. Quien llama entrega los tokens de
+comentario mediante `CommentSyntax` (comentarios de línea, par de bloque
+opcional y anidamiento); el crate no incluye una lista de lenguajes ni realiza
+IO. Los literales de cadena delimitados por `'`, `"` o backtick se omiten para
+que los marcadores de comentario dentro de cadenas se ignoren.
+
+## Higiene de archivos y claves de entorno
+
+Además de los validadores de formato, el crate expone dos helpers puros con
+el mismo modelo sin IO:
+
+- `hygiene` reporta un BOM UTF-8 inicial, finales de línea CRLF, espacios o
+  tabulaciones finales, falta de salto de línea final y líneas más largas que
+  un límite opcional de caracteres como valores `Issue` (`line`, `kind`,
+  `message`). Usá `check` para texto crudo, `check_file` para un documento
+  nombrado (`FileReport`) o `check_files` para un lote de pares `(ruta, texto)`
+  (`Summary` con contadores, `results` por archivo e iteración de archivos con
+  problemas). `DEFAULT_MAX_LINE_LENGTH` es 120.
+- `formats::env::entries(text)` y `formats::env::keys(text)` extraen
+  asignaciones dotenv y claves únicas en orden de primera aparición sin
+  exponer valores, omitiendo comentarios, líneas inválidas y valores
+  entrecomillados multilínea.
+
 ## Principios de diseño
 
 - **Funciones puras sobre texto.** No se lee nada del disco; el acceso a
@@ -77,17 +103,27 @@ de gramáticas.
 | `validate_diagnostics` | Devuelve entradas `Diagnostic` con números de línea parseados |
 | `validate_instance` | Valida un documento JSON contra un subconjunto de JSON Schema |
 | `InstanceError` | Indica si falló el parseo del esquema o de la instancia |
+| `counts::count` | Clasifica líneas como código, comentario o vacías |
+| `Counts` | Conteos de líneas de código, comentario y vacías |
+| `CommentSyntax` | Tokens de comentario de línea y bloque para `count` |
 | `formats::links::extract` | Extrae enlaces de los formatos documentales soportados |
 | `formats::links::anchors` | Recolecta anclas del mismo archivo para un formato soportado |
 | `formats::links::supports_anchors` | Indica si un formato define anclas |
 | `formats::links::is_external` | Clasifica esquemas de URL externos |
 | `formats::links::split_anchor` | Separa un destino en ruta y ancla opcional |
+| `imports::extract` / `resolve` | Extrae imports JS/TS y resuelve rutas relativas |
+| `Import` / `ImportKind` | Ubicación, especificador y tipo de import |
 | `formats::md::Heading` | Nivel, título y slug único de un encabezado |
 | `formats::md::headings` | Construye un índice ordenado de encabezados Markdown |
 | `formats::md::slugify` | Genera un slug amigable para URL a partir de un título |
 | `formats::md::heading_slugs` | Recolecta anclas únicas de encabezados Markdown |
-| `changelog::validate` | Valida un documento Keep a Changelog y devuelve sus versiones |
-| `editorconfig::validate` | Valida un documento `.editorconfig` |
+| `formats::md::toc` / `render_toc` | Renderiza un índice Markdown |
+| `changelog::validate` / `notes` | Valida un changelog o extrae una sección de versión |
+| `editorconfig::validate` / `matches` | Valida `.editorconfig` y compara globs |
+| `semver::parse` / `is_valid` / `Version` | Parsea y compara versiones SemVer 2.0.0 |
+| `hygiene::check` / `check_file` / `check_files` | Revisa texto, un documento nombrado o un lote de archivos |
+| `hygiene::FileReport` / `Summary` | Problemas por documento y contadores agregados de archivos |
+| `formats::env::entries` / `keys` | Extrae asignaciones y claves únicas de dotenv sin valores |
 
 ## Modelo de errores
 
@@ -123,6 +159,9 @@ reviewers/
 │   ├── lib.rs
 │   ├── changelog.rs
 │   ├── editorconfig.rs
+│   ├── hygiene.rs
+│   ├── imports.rs
+│   ├── semver.rs
 │   └── formats/
 │       ├── mod.rs
 │       ├── links.rs
@@ -142,10 +181,11 @@ reviewers/
 
 `src/formats/mod.rs` contiene `DocFormat`, la coincidencia por ruta,
 `parse_format`, `detect_format` y el despacho de `validate`. Cada formato vive
-en su propio módulo bajo `src/formats/`. Los módulos `links` y `md` son
+en su propio módulo bajo `src/formats/`. Los módulos `links`, `md` y `env` son
 públicos para que se puedan usar directamente sus helpers; la validación de
-instancias JSON Schema se reexporta en la raíz del crate; `changelog` y
-`editorconfig` son módulos públicos de nivel superior.
+instancias JSON Schema se reexporta en la raíz del crate; `changelog`,
+`editorconfig`, `hygiene`, `imports` y `semver` son módulos públicos de nivel
+superior.
 
 ## Mapa de documentación
 

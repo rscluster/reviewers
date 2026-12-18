@@ -8,10 +8,17 @@
 #![forbid(unsafe_code)]
 
 pub mod changelog;
+pub mod counts;
 pub mod editorconfig;
 pub mod formats;
+pub mod hygiene;
+pub mod imports;
+pub mod semver;
 
+pub use counts::{CommentSyntax, Counts, count};
 pub use formats::{
     Diagnostic, DocFormat, InstanceError, detect_format, parse_format, validate,
     validate_diagnostics, validate_instance,
 };
+pub use imports::{Import, ImportKind};
+pub use semver::Version;
