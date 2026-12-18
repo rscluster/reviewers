@@ -93,6 +93,8 @@ Common syntaxes are available as presets on `CommentSyntax` (`C_STYLE`,
 | `formats::links::supports_anchors` | Reports whether a format defines anchors |
 | `formats::links::is_external` | Classifies external URL schemes |
 | `formats::links::split_anchor` | Splits a target into path and optional anchor |
+| `imports::extract` / `resolve` | Extracts JS/TS imports and resolves relative paths |
+| `Import` / `ImportKind` | Import location, specifier and kind |
 | `formats::md::Heading` | Heading level, title and unique slug |
 | `formats::md::headings` | Builds an ordered Markdown heading outline |
 | `formats::md::slugify` | Builds a URL-friendly slug from a heading title |
@@ -133,6 +135,7 @@ reviewers/
 │   ├── lib.rs
 │   ├── changelog.rs
 │   ├── editorconfig.rs
+│   ├── imports.rs
 │   ├── semver.rs
 │   └── formats/
 │       ├── mod.rs
@@ -155,8 +158,8 @@ reviewers/
 `detect_format` and the `validate` dispatch. Each format lives in its own
 module under `src/formats/`. The `links` and `md` modules are public so callers
 can use link extraction and Markdown helpers directly; JSON Schema instance
-validation is re-exported at the crate root; `changelog`, `editorconfig` and `semver`
-are public top-level modules.
+validation is re-exported at the crate root; `changelog`, `editorconfig`,
+`imports` and `semver` are public top-level modules.
 
 ## Documentation map
 

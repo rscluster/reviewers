@@ -1,19 +1,21 @@
 # API reference
 
-The crate root exports the `changelog`, `counts`, `editorconfig`, `formats`
-and `semver` modules and re-exports the most common items:
+The crate root exports the `changelog`, `counts`, `editorconfig`, `formats`,
+`imports` and `semver` modules and re-exports the most common items:
 
 ```rust
 pub mod changelog;
 pub mod counts;
 pub mod editorconfig;
 pub mod formats;
+pub mod imports;
 pub mod semver;
 pub use counts::{CommentSyntax, Counts, count};
 pub use formats::{
     Diagnostic, DocFormat, InstanceError, detect_format, parse_format, validate,
     validate_diagnostics, validate_instance,
 };
+pub use imports::{Import, ImportKind};
 pub use semver::Version;
 ```
 
@@ -39,6 +41,14 @@ pub use semver::Version;
 | `formats::links::supports_anchors` | `fn(DocFormat) -> bool` | Whether a format defines anchors |
 | `formats::links::is_external` | `fn(&str) -> bool` | Detects external URL schemes |
 | `formats::links::split_anchor` | `fn(&str) -> (String, Option<String>)` | Splits path and anchor |
+| `imports::Import` | struct | Extracted import with `line`, `specifier`, `kind` |
+| `imports::ImportKind` | enum | `Static`, `Export`, `Require`, `Dynamic` |
+| `imports::SOURCE_EXTENSIONS` | `&'static [&'static str]` | Extensions tried by `resolve` |
+| `imports::is_supported` | `fn(&Path) -> bool` | Whether a path is a JS/TS source file |
+| `imports::extract` | `fn(&str) -> Vec<Import>` | Extracts imports from source text |
+| `imports::is_relative` | `fn(&str) -> bool` | Whether a specifier is relative |
+| `imports::is_external` | `fn(&str) -> bool` | Whether a specifier is neither relative nor absolute |
+| `imports::resolve` | `fn(&Path, &str, impl Fn(&Path) -> bool) -> Option<PathBuf>` | Resolves a relative/absolute specifier through a caller closure |
 | `formats::md::Heading` | struct | Heading `level`, `title` and `slug` |
 | `formats::md::validate` | `fn(&str) -> Vec<String>` | Markdown validation |
 | `formats::md::slugify` | `fn(&str) -> String` | Heading slug builder |
@@ -571,6 +581,63 @@ assert_eq!(counts.blank, 1);
 assert_eq!(counts.total(), 3);
 ```
 
+## imports
+
+```rust
+pub mod imports {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ImportKind {
+        Static,
+        Export,
+        Require,
+        Dynamic,
+    }
+
+    impl ImportKind {
+        pub fn as_str(self) -> &'static str;
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Import {
+        pub line: usize,
+        pub specifier: String,
+        pub kind: ImportKind,
+    }
+
+    pub const SOURCE_EXTENSIONS: &[&str];
+
+    pub fn is_supported(path: &Path) -> bool;
+    pub fn extract(source: &str) -> Vec<Import>;
+    pub fn is_relative(specifier: &str) -> bool;
+    pub fn is_external(specifier: &str) -> bool;
+    pub fn resolve(
+        from_file: &Path,
+        specifier: &str,
+        exists: impl Fn(&Path) -> bool,
+    ) -> Option<PathBuf>;
+}
+```
+
+`extract(source)` returns imports in source order with a 1-based `line`.
+It recognizes static `import` declarations, `export ... from` re-exports,
+`require()` calls and dynamic `import()`, ignoring comments, string/regex
+contents, member accesses (`obj.import`, `obj.require`) and template literals
+containing `${...}`. `ImportKind::as_str` returns `import`, `export`, `require`
+or `dynamic`.
+
+`is_supported(path)` recognizes `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`,
+`.mts` and `.cts` (case-insensitive). `is_relative` matches `.`, `..`, `./...`
+and `../...`; `is_external` is true for every specifier that is neither
+relative nor absolute.
+
+`resolve` returns `None` for external specifiers. For relative or absolute
+specifiers it strips any `?query` or `#fragment`, resolves against the parent
+of `from_file`, and tests candidates with `exists`: the exact path, appended
+`SOURCE_EXTENSIONS` (`.ts`, `.tsx`, `.mts`, `.cts`, `.d.ts`, `.js`, `.jsx`,
+`.mjs`, `.cjs`, `.json`) when the target has no extension, TypeScript
+replacements for `.js`/`.jsx`/`.mjs`/`.cjs`, and `index.*` fallbacks. No
+filesystem access is performed.
+
 ## Validation scope and guarantees
 
 - `validate` never panics on arbitrary `&str` input by design; treat any panic
@@ -582,5 +649,5 @@ assert_eq!(counts.total(), 3);
   for each validator's coverage and limits.
 - `count` follows the same pure, panic-free conventions and performs no IO.
 - `validate_instance`, `validate_diagnostics`, `changelog::validate`,
-  `editorconfig::validate` and `counts::count` follow the same pure, panic-free
-  conventions and perform no IO.
+  `editorconfig::validate`, `counts::count` and the `imports` helpers follow
+  the same pure, panic-free conventions and perform no IO.
