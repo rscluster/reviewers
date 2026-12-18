@@ -73,7 +73,18 @@ fn classifies_specifiers() {
     assert!(is_external("@scope/pkg"));
     assert!(is_external("https://example.com/mod.js"));
     assert!(!is_external("/absolute/mod.js"));
+    assert!(!is_external("\\absolute\\mod.js"));
+    assert!(!is_external("C:/absolute/mod.js"));
+    assert!(!is_external("C:\\absolute\\mod.js"));
     assert!(!is_external("./dep"));
+    assert_eq!(
+        resolve(
+            Path::new("/project/src/main.ts"),
+            "/absolute/mod.js",
+            |path| path == Path::new("/absolute/mod.js"),
+        ),
+        Some(PathBuf::from("/absolute/mod.js"))
+    );
 }
 
 #[test]

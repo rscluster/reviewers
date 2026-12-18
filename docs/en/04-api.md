@@ -642,7 +642,8 @@ or `dynamic`.
 `is_supported(path)` recognizes `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`,
 `.mts` and `.cts` (case-insensitive). `is_relative` matches `.`, `..`, `./...`
 and `../...`; `is_external` is true for every specifier that is neither
-relative nor absolute.
+relative nor absolute. Absolute specifiers include `/...`, `\...` and Windows
+drive-prefixed paths (`C:/...`, `C:\...`) consistently on every platform.
 
 `resolve` returns `None` for external specifiers. For relative or absolute
 specifiers it strips any `?query` or `#fragment`, resolves against the parent

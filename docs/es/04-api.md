@@ -660,7 +660,9 @@ regex, accesos miembro (`obj.import`, `obj.require`) y template literals con
 `is_supported(path)` reconoce `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`,
 `.mts` y `.cts` (sin distinguir mayúsculas). `is_relative` acepta `.`, `..`,
 `./...` y `../...`; `is_external` es verdadero para todo especificador que no
-sea relativo ni absoluto.
+sea relativo ni absoluto. Los especificadores absolutos incluyen `/...`,
+`\...` y rutas con prefijo de unidad de Windows (`C:/...`, `C:\...`) de forma
+consistente en todas las plataformas.
 
 `resolve` devuelve `None` para especificadores externos. Para relativos o
 absolutos elimina `?query` y `#fragment`, resuelve contra el directorio padre de

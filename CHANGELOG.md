@@ -43,6 +43,13 @@ All notable changes to this project are documented in this file.
   order, ignoring comments, invalid lines and multi-line quoted values without
   exposing values.
 
+### Fixed
+
+- Cross-platform import specifier classification: `imports::is_external` and
+  `imports::resolve` now recognize `/...`, `\...` and Windows drive-prefixed
+  specifiers as absolute on every platform, fixing the Windows CI failure in
+  the `imports` specifier test.
+
 ## [0.1.1] - 2026-12-17
 
 ### Added
