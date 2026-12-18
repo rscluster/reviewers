@@ -91,7 +91,18 @@ pub fn is_relative(specifier: &str) -> bool {
 }
 
 pub fn is_external(specifier: &str) -> bool {
-    !is_relative(specifier) && !Path::new(specifier).is_absolute()
+    !is_relative(specifier) && !is_absolute_specifier(specifier)
+}
+
+fn is_absolute_specifier(specifier: &str) -> bool {
+    if specifier.starts_with(['/', '\\']) || Path::new(specifier).is_absolute() {
+        return true;
+    }
+    let bytes = specifier.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'/' | b'\\')
 }
 
 pub fn resolve(
@@ -108,7 +119,7 @@ pub fn resolve(
         .filter(|value| !value.is_empty())?;
     let path = Path::new(specifier);
     let base = from_file.parent().unwrap_or_else(|| Path::new("."));
-    let target = if path.is_absolute() {
+    let target = if is_absolute_specifier(specifier) {
         path.to_path_buf()
     } else {
         base.join(path)
