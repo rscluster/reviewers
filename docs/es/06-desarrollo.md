@@ -60,8 +60,9 @@ reviewers/
 
 - Las convenciones de rutas del host (separadores de directorio usados al
   resolver especificadores de import) viven bajo `src/platform/<os>/`;
-  `platform/mod.rs` selecciona el backend del target. Validadores y helpers de
-  texto se mantienen independientes del SO.
+  `platform/mod.rs` selecciona el backend del target (`unix/` para Linux, macOS
+  y otros Unix; `windows/` para Windows). Validadores y helpers de texto se
+  mantienen independientes del SO.
 
 ## Comprobaciones locales
 

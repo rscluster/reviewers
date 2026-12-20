@@ -214,7 +214,7 @@ pub(super) fn links(text: &str) -> Vec<Link> {
                     }
                     if let Some(target) = peek_string(&chars, cursor) {
                         let target = target.trim();
-                        if !target.is_empty() && !(command == "import" && target.starts_with('@')) {
+                        if !target.is_empty() && (command != "import" || !target.starts_with('@')) {
                             links.push(Link {
                                 line: start_line,
                                 target: target.to_string(),

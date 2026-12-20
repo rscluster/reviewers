@@ -184,7 +184,8 @@ callers can use link extraction, Markdown and dotenv key helpers directly;
 JSON Schema instance validation is re-exported at the crate root; `changelog`,
 `editorconfig`, `hygiene`, `imports` and `semver` are public top-level modules.
 `src/platform/<os>/` holds the host directory-separator rules used by
-`imports::resolve`; validators and text helpers stay OS-independent.
+`imports::resolve` (`unix/` for Linux, macOS and other Unix targets, `windows/`
+for Windows); validators and text helpers stay OS-independent.
 
 ## Documentation map
 

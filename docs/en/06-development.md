@@ -58,7 +58,8 @@ reviewers/
 
 - Host path conventions (directory separators used when resolving import
   specifiers) live under `src/platform/<os>/`; `platform/mod.rs` selects the
-  backend for the target OS. Validators and text helpers stay OS-independent.
+  backend for the target OS (`unix/` for Linux, macOS and other Unix targets;
+  `windows/` for Windows). Validators and text helpers stay OS-independent.
 
 ## Local checks
 
