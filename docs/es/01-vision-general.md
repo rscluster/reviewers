@@ -190,8 +190,9 @@ públicos para que se puedan usar directamente sus helpers; la validación de
 instancias JSON Schema se reexporta en la raíz del crate; `changelog`,
 `editorconfig`, `hygiene`, `imports` y `semver` son módulos públicos de nivel
 superior. `src/platform/<os>/` contiene las reglas de separadores de directorio
-del host usadas por `imports::resolve`; validadores y helpers de texto siguen
-siendo independientes del SO.
+del host usadas por `imports::resolve` (`unix/` para Linux, macOS y otros Unix,
+`windows/` para Windows); validadores y helpers de texto siguen siendo
+independientes del SO.
 
 ## Mapa de documentación
 

@@ -9,6 +9,8 @@ All notable changes to this project are documented in this file.
 - `imports::resolve` now treats targets ending in `/` or `\` as directory
   targets on Windows too, so extension candidates are no longer appended to a
   trailing directory separator.
+- Simplified two boolean expressions in the OpenAPI and Typst validators so
+  Clippy passes with warnings denied; behavior is unchanged.
 
 ### Changed
 

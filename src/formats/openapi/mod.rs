@@ -437,7 +437,7 @@ fn validate_parameters(value: &Value, path: &str, errors: &mut Vec<String>) -> V
             },
             None => false,
         };
-        if location == "path" && !required && !item.get("$ref").is_some() {
+        if location == "path" && !required && item.get("$ref").is_none() {
             errors.push(format!(
                 "OpenAPI: {item_path}: path parameter '{name}' must set required: true"
             ));
