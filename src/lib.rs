@@ -13,6 +13,7 @@ pub mod editorconfig;
 pub mod formats;
 pub mod hygiene;
 pub mod imports;
+mod platform;
 pub mod semver;
 
 pub use counts::{CommentSyntax, Counts, count};

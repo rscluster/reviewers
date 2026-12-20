@@ -45,6 +45,10 @@ reviewers/
     ├── hygiene.rs
     ├── imports.rs
     ├── lib.rs
+    ├── platform/
+    │   ├── mod.rs
+    │   ├── unix/mod.rs
+    │   └── windows/mod.rs
     └── formats/
         ├── mod.rs
         ├── links.rs
@@ -53,6 +57,11 @@ reviewers/
         ├── env/
         └── <format>/mod.rs
 ```
+
+- Las convenciones de rutas del host (separadores de directorio usados al
+  resolver especificadores de import) viven bajo `src/platform/<os>/`;
+  `platform/mod.rs` selecciona el backend del target. Validadores y helpers de
+  texto se mantienen independientes del SO.
 
 ## Comprobaciones locales
 

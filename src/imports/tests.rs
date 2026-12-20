@@ -88,6 +88,27 @@ fn classifies_specifiers() {
 }
 
 #[test]
+fn trailing_separator_targets_only_directory_candidates() {
+    let from = Path::new("/project/src/main.ts");
+    let candidates = std::cell::RefCell::new(Vec::new());
+    let resolved = resolve(from, "./dir/", |path| {
+        candidates
+            .borrow_mut()
+            .push(path.to_string_lossy().into_owned());
+        false
+    });
+    assert!(resolved.is_none());
+    let candidates = candidates.into_inner();
+    assert!(candidates.len() >= 10, "{candidates:?}");
+    assert!(
+        candidates.iter().all(|candidate| {
+            !candidate.ends_with("dir/.ts") && !candidate.ends_with("dir\\.ts")
+        }),
+        "{candidates:?}"
+    );
+}
+
+#[test]
 fn resolves_extensions_indexes_queries_and_js_to_ts() {
     let from = Path::new("/project/src/main.ts");
     let files = HashSet::from([

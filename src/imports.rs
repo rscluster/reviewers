@@ -132,9 +132,7 @@ pub fn resolve(
 fn candidates(target: &Path) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     push_unique(&mut candidates, target.to_path_buf());
-    let trailing_separator = target
-        .to_string_lossy()
-        .ends_with(std::path::MAIN_SEPARATOR);
+    let trailing_separator = crate::platform::ends_with_separator(&target.to_string_lossy());
     if target.extension().is_none() && !trailing_separator {
         for extension in SOURCE_EXTENSIONS {
             push_unique(&mut candidates, append_extension(target, extension));
