@@ -156,6 +156,10 @@ reviewers/
 │   ├── hygiene.rs
 │   ├── imports.rs
 │   ├── semver.rs
+│   ├── platform/
+│   │   ├── mod.rs
+│   │   ├── unix/mod.rs
+│   │   └── windows/mod.rs
 │   └── formats/
 │       ├── mod.rs
 │       ├── links.rs
@@ -179,6 +183,8 @@ module under `src/formats/`. The `links`, `md` and `env` modules are public so
 callers can use link extraction, Markdown and dotenv key helpers directly;
 JSON Schema instance validation is re-exported at the crate root; `changelog`,
 `editorconfig`, `hygiene`, `imports` and `semver` are public top-level modules.
+`src/platform/<os>/` holds the host directory-separator rules used by
+`imports::resolve`; validators and text helpers stay OS-independent.
 
 ## Documentation map
 

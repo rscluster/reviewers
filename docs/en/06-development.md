@@ -43,6 +43,10 @@ reviewers/
     ├── hygiene.rs
     ├── imports.rs
     ├── lib.rs
+    ├── platform/
+    │   ├── mod.rs
+    │   ├── unix/mod.rs
+    │   └── windows/mod.rs
     └── formats/
         ├── mod.rs
         ├── links.rs
@@ -51,6 +55,10 @@ reviewers/
         ├── env/
         └── <format>/mod.rs
 ```
+
+- Host path conventions (directory separators used when resolving import
+  specifiers) live under `src/platform/<os>/`; `platform/mod.rs` selects the
+  backend for the target OS. Validators and text helpers stay OS-independent.
 
 ## Local checks
 

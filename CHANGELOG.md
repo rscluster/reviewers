@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- `imports::resolve` now treats targets ending in `/` or `\` as directory
+  targets on Windows too, so extension candidates are no longer appended to a
+  trailing directory separator.
+
+### Changed
+
+- Host path separator rules used by import resolution live under
+  `src/platform/{windows,unix}/`.
+
 ## [0.1.2] - 2026-12-18
 
 ### Added

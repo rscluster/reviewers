@@ -668,9 +668,10 @@ consistente en todas las plataformas.
 absolutos elimina `?query` y `#fragment`, resuelve contra el directorio padre de
 `from_file` y prueba candidatos con `exists`: la ruta exacta, extensiones de
 `SOURCE_EXTENSIONS` (`.ts`, `.tsx`, `.mts`, `.cts`, `.d.ts`, `.js`, `.jsx`,
-`.mjs`, `.cjs`, `.json`) cuando el destino no tiene extensión, reemplazos
-TypeScript para `.js`/`.jsx`/`.mjs`/`.cjs` y fallbacks `index.*`. No realiza
-acceso al sistema de archivos.
+`.mjs`, `.cjs`, `.json`) cuando el destino no tiene extensión ni termina en un
+separador de directorio (`/` en todas las plataformas y también `\` en
+Windows), reemplazos TypeScript para `.js`/`.jsx`/`.mjs`/`.cjs` y fallbacks
+`index.*`. No realiza acceso al sistema de archivos.
 
 ## hygiene
 

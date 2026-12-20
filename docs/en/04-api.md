@@ -649,7 +649,8 @@ drive-prefixed paths (`C:/...`, `C:\...`) consistently on every platform.
 specifiers it strips any `?query` or `#fragment`, resolves against the parent
 of `from_file`, and tests candidates with `exists`: the exact path, appended
 `SOURCE_EXTENSIONS` (`.ts`, `.tsx`, `.mts`, `.cts`, `.d.ts`, `.js`, `.jsx`,
-`.mjs`, `.cjs`, `.json`) when the target has no extension, TypeScript
+`.mjs`, `.cjs`, `.json`) when the target has no extension and does not end in a
+directory separator (`/` on every platform, plus `\` on Windows), TypeScript
 replacements for `.js`/`.jsx`/`.mjs`/`.cjs`, and `index.*` fallbacks. No
 filesystem access is performed.
 
