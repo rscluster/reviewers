@@ -66,7 +66,7 @@ Or add it to `Cargo.toml` manually:
 
 ```toml
 [dependencies]
-reviewers = "0.1.2"
+reviewers = "0.1.3"
 ```
 
 ## Quick start
